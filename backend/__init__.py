@@ -1,0 +1,1 @@
+"""Hostel Demo backend package."""

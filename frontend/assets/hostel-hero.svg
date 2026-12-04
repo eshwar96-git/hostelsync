@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" role="img" aria-label="Modern Student Hostel Courtyard Illustration">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="48%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="bldg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="winGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="520" fill="url(#sky)"/>
+  <circle cx="640" cy="120" r="46" fill="#fed7aa" opacity="0.9"/>
+  <circle cx="640" cy="120" r="78" fill="#fb923c" opacity="0.22"/>
+  <!-- Distant skyline -->
+  <rect x="0" y="310" width="800" height="210" fill="#0f172a" opacity="0.55"/>
+  <!-- Main Hostel Building -->
+  <rect x="110" y="130" width="440" height="285" rx="10" fill="url(#bldg)" stroke="#334155" stroke-width="2"/>
+  <rect x="96" y="116" width="468" height="20" rx="6" fill="#334155"/>
+  <!-- Signboard -->
+  <rect x="220" y="148" width="220" height="28" rx="6" fill="#1d4ed8"/>
+  <rect x="242" y="158" width="176" height="8" rx="4" fill="#dbeafe" opacity="0.9"/>
+  <!-- Windows Floor 2 (6 beds wing) -->
+  <g fill="url(#winGlow)">
+    <rect x="140" y="195" width="76" height="54" rx="5"/>
+    <rect x="236" y="195" width="76" height="54" rx="5"/>
+    <rect x="348" y="195" width="76" height="54" rx="5"/>
+    <rect x="444" y="195" width="76" height="54" rx="5"/>
+  </g>
+  <!-- Windows Floor 1 -->
+  <g fill="url(#winGlow)" opacity="0.9">
+    <rect x="140" y="274" width="76" height="54" rx="5"/>
+    <rect x="236" y="274" width="76" height="54" rx="5"/>
+    <rect x="348" y="274" width="76" height="54" rx="5"/>
+    <rect x="444" y="274" width="76" height="54" rx="5"/>
+  </g>
+  <!-- Entrance Glass Lobby -->
+  <rect x="275" y="346" width="110" height="69" rx="6" fill="#38bdf8" opacity="0.35" stroke="#93c5fd" stroke-width="2"/>
+  <rect x="328" y="346" width="4" height="69" fill="#93c5fd"/>
+  <!-- Side Wing -->
+  <rect x="550" y="200" width="155" height="215" rx="8" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+  <rect x="574" y="228" width="46" height="44" rx="4" fill="url(#winGlow)" opacity="0.85"/>
+  <rect x="636" y="228" width="46" height="44" rx="4" fill="url(#winGlow)" opacity="0.5"/>
+  <rect x="574" y="294" width="46" height="44" rx="4" fill="url(#winGlow)" opacity="0.9"/>
+  <rect x="636" y="294" width="46" height="44" rx="4" fill="#334155"/>
+  <!-- Courtyard & Trees -->
+  <rect x="0" y="410" width="800" height="110" fill="#064e3b"/>
+  <path d="M250 415 L410 415 L465 520 L195 520 Z" fill="#334155"/>
+  <circle cx="76" cy="365" r="42" fill="#10b981"/>
+  <circle cx="52" cy="382" r="28" fill="#059669"/>
+  <rect x="72" y="388" width="8" height="32" fill="#78350f"/>
+  <circle cx="738" cy="355" r="46" fill="#10b981"/>
+  <circle cx="762" cy="378" r="30" fill="#059669"/>
+  <rect x="734" y="384" width="9" height="36" fill="#78350f"/>
+</svg>

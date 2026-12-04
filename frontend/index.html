@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HostelSync — Owner &amp; Student Portal</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#1d4ed8">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- LOGIN / SIGN-UP VIEW -->
+  <section id="loginView" class="login-shell" hidden>
+    <div class="login-frame">
+      <div class="login-hero">
+        <img src="/assets/hostel-hero.svg" alt="Modern student hostel courtyard">
+        <div class="login-hero-overlay">
+          <h2>Smart Hostel Living</h2>
+          <p>Rooms, 6-bed dorms, live hostel presence tracking, Excel payment syncing, and owner alerts in one place.</p>
+          <div class="login-hero-badges">
+            <span class="hero-tag">Mobile Login</span>
+            <span class="hero-tag">Owner Approval</span>
+            <span class="hero-tag">Excel Sync</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-card">
+        <div class="login-top-row">
+          <div class="login-brand">
+            <div class="brand-icon" aria-hidden="true">HS</div>
+            <div>
+              <h1 id="loginHostelName">GreenView Student Hostel</h1>
+              <p class="subtitle">Owner &amp; Student Sign In / Sign Up</p>
+            </div>
+          </div>
+          <div class="theme-switcher" role="group" aria-label="Color Theme">
+            <button type="button" class="theme-btn" data-theme-choice="system">Default</button>
+            <button type="button" class="theme-btn" data-theme-choice="light">Light</button>
+            <button type="button" class="theme-btn" data-theme-choice="dark">Dark</button>
+          </div>
+        </div>
+
+      <div class="role-switch" role="tablist" aria-label="Authentication Mode">
+        <button type="button" class="role-tab is-active" data-login-mode="student-login" role="tab" aria-selected="true">
+          Student Login
+        </button>
+        <button type="button" class="role-tab" data-login-mode="student-signup" role="tab" aria-selected="false">
+          Student Sign Up
+        </button>
+        <button type="button" class="role-tab" data-login-mode="owner-login" role="tab" aria-selected="false">
+          Owner Login
+        </button>
+        <button type="button" class="role-tab" data-login-mode="owner-signup" role="tab" aria-selected="false">
+          Owner Sign Up
+        </button>
+      </div>
+
+      <div id="loginStatusBanner" class="status-banner" hidden></div>
+
+      <form id="loginForm" class="stack-form" novalidate>
+        <div class="field" id="signupNameWrap" hidden>
+          <label for="loginStudentName">Student Full Name</label>
+          <input type="text" id="loginStudentName" placeholder="e.g. Priya Sharma" data-error="loginStudentNameErr">
+          <div id="loginStudentNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Please enter your full name.</div>
+        </div>
+
+        <div class="field">
+          <label for="loginIdentifier" id="loginIdentifierLabel">Student Mobile Number</label>
+          <span id="loginIdentifierHint" class="hint">Enter your registered mobile number (login must be accepted by Owner)</span>
+          <input type="text" id="loginIdentifier" required autofocus aria-describedby="loginIdentifierHint" data-error="loginIdentifierErr">
+          <div id="loginIdentifierErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Please enter your mobile number or username.</div>
+        </div>
+
+        <div class="field" id="signupCourseWrap" hidden>
+          <label for="loginStudentCourse">Course / Department (optional)</label>
+          <input type="text" id="loginStudentCourse" placeholder="e.g. B.Tech CSE">
+        </div>
+
+        <div id="ownerSignupFields" class="stack-form" hidden>
+          <div class="field">
+            <label for="ownerSignupHostel">Hostel Name</label>
+            <input type="text" id="ownerSignupHostel" placeholder="e.g. Sunrise Student Hostel">
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="ownerSignupPhone">Owner Mobile</label>
+              <input type="tel" id="ownerSignupPhone" placeholder="+91-9876543210">
+            </div>
+            <div class="field">
+              <label for="ownerSignupEmail">Owner Email</label>
+              <input type="email" id="ownerSignupEmail" placeholder="owner@hostel.com">
+            </div>
+          </div>
+          <div class="field">
+            <label for="ownerSignupUsername">Owner Username</label>
+            <input type="text" id="ownerSignupUsername" placeholder="e.g. owner">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <span id="loginPasswordHint" class="hint">Demo student password: <code>student123</code></span>
+          <input type="password" id="loginPassword" placeholder="Enter password" required data-error="loginPasswordErr">
+          <div id="loginPasswordErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Password is required.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg" id="loginSubmitBtn">Sign In with Mobile Number</button>
+      </form>
+
+      <div class="demo-box" id="demoAccountsBox">
+        <div class="demo-head">
+          <strong>Quick Demo Accounts</strong>
+          <span class="muted">Click any account to autofill</span>
+        </div>
+        <div id="demoAccountPills" class="demo-pills"></div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OWNER DASHBOARD VIEW -->
+  <div id="ownerView" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">HS</div>
+        <div>
+          <h1 id="hostelTitle">GreenView Student Hostel</h1>
+          <p class="subtitle">Owner Portal &mdash; Logged in as <strong id="ownerHeaderUser">Owner</strong></p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="theme-switcher" role="group" aria-label="Color Theme">
+          <button type="button" class="theme-btn" data-theme-choice="system">Default</button>
+          <button type="button" class="theme-btn" data-theme-choice="light">Light</button>
+          <button type="button" class="theme-btn" data-theme-choice="dark">Dark</button>
+        </div>
+        <button type="button" class="btn btn-secondary" id="openAddRoomBtn">+ Add Room (6 Beds)</button>
+        <button type="button" class="btn btn-primary" id="openAddStudentBtn">+ Add Student</button>
+        <button type="button" class="btn btn-warning" id="processAllBtn">Check Pending &amp; Remind Owner</button>
+        <a href="/api/excel/download" class="btn btn-success" id="downloadExcelLink">Download Excel (.xlsx)</a>
+        <button type="button" class="btn btn-secondary" id="ownerLogoutBtn">Sign Out</button>
+      </div>
+    </header>
+
+    <div class="portal-hero">
+      <img src="/assets/hostel-banner.svg" alt="Hostel common lounge and study hall">
+      <div class="portal-hero-content">
+        <div>
+          <h2>Owner Command Center</h2>
+          <p>Monitor every student step, manage 6-bed &amp; custom rooms, approve mobile logins, and sync payments to Excel.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="rule-banner" role="region" aria-label="Automation Rule">
+      <span class="rule-pill">Owner Rules</span>
+      <span>
+        <strong>Payment Done</strong> &rarr; Updates <code>hostel_payments.xlsx</code>
+        &nbsp;|&nbsp;
+        <strong>Payment Pending</strong> &rarr; Sends Owner Reminder
+        &nbsp;|&nbsp;
+        <strong>Student Mobile Login</strong> &rarr; Accepted only by Owner
+      </span>
+      <span class="sync-stamp">Excel Synced: <strong id="excelSyncedAt">-</strong></span>
+    </div>
+
+    <section class="kpi-grid" aria-label="Hostel Summary Metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Total Rooms</span>
+        <strong class="kpi-value" id="kpiRooms">0</strong>
+        <span class="kpi-sub" id="kpiRoomsSub">Active hostel rooms</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Total Beds</span>
+        <strong class="kpi-value" id="kpiTotalBeds">0</strong>
+        <span class="kpi-sub" id="kpiAvailableBeds">0 available</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Beds Occupied</span>
+        <strong class="kpi-value" id="kpiOccupiedBeds">0</strong>
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="occupancyBar" style="width: 0%"></div>
+        </div>
+        <span class="kpi-sub" id="kpiOccupancyRate">0% occupancy</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Students &amp; Presence</span>
+        <strong class="kpi-value" id="kpiStudents">0</strong>
+        <div class="split-pills">
+          <span class="pill pill-in" id="kpiInHostel">0 In Hostel</span>
+          <span class="pill pill-out" id="kpiNotInHostel">0 Not in Hostel</span>
+        </div>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Payments &amp; Approvals</span>
+        <strong class="kpi-value" id="kpiPaidCount">0 Paid</strong>
+        <div class="split-pills">
+          <span class="pill pill-paid" id="kpiPaidAmount">INR 0</span>
+          <span class="pill pill-pending" id="kpiPendingCount">0 Pending</span>
+        </div>
+      </article>
+    </section>
+
+    <nav class="tabs" aria-label="Dashboard Sections">
+      <button type="button" class="tab-btn is-active" data-tab="rooms">Rooms &amp; Beds</button>
+      <button type="button" class="tab-btn" data-tab="students">Students &amp; Payments</button>
+      <button type="button" class="tab-btn" data-tab="transactions">
+        Transactions <span class="badge-count" id="txBadge">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="approvals">
+        Login Approvals <span class="badge-count" id="approvalsBadge">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="activity">
+        Activity Monitor <span class="badge-count" id="activityBadge" style="background:#dbeafe;color:#1e40af">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="excel">Excel Preview</button>
+      <button type="button" class="tab-btn" data-tab="reminders">
+        Owner Reminders <span class="badge-count" id="remindersBadge">0</span>
+      </button>
+    </nav>
+
+    <main>
+      <!-- TAB 1: ROOMS & BEDS -->
+      <section class="tab-panel is-active" id="panel-rooms" aria-label="Rooms and Beds">
+        <div class="panel-header">
+          <div>
+            <h2>Rooms &amp; Bed Occupancy (Full Owner Edit Access)</h2>
+            <p>Edit room number, floor, number of beds, or rent; add/assign students; or edit/remove existing students.</p>
+          </div>
+        </div>
+        <div class="rooms-grid" id="roomsGrid"></div>
+      </section>
+
+      <!-- TAB 2: STUDENTS -->
+      <section class="tab-panel" id="panel-students" aria-label="Students and Payments" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Students, Mobile Login Approval, Hostel Status &amp; Payments</h2>
+            <p>Edit any existing student, remove students, approve/revoke mobile login, toggle hostel presence, or record payments.</p>
+          </div>
+          <div class="filters">
+            <input type="search" id="studentSearch" placeholder="Search name, mobile, room..." aria-label="Search students">
+            <select id="presenceFilter" aria-label="Filter by hostel presence">
+              <option value="all">All Presence</option>
+              <option value="in">In Hostel Only</option>
+              <option value="out">Not in Hostel</option>
+            </select>
+            <select id="paymentFilter" aria-label="Filter by payment status">
+              <option value="all">All Payments</option>
+              <option value="paid">Payment Done</option>
+              <option value="pending">Payment Pending</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Student &amp; Mobile</th>
+                <th>Room &amp; Bed</th>
+                <th>In Hostel?</th>
+                <th>Mobile Login</th>
+                <th>Fee &amp; Payment</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="studentsTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: LOGIN APPROVALS -->
+      <section class="tab-panel" id="panel-approvals" aria-label="Student Mobile Login Approvals" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Student Mobile Login &amp; Sign-Up Approvals</h2>
+            <p>Students sign in or sign up using their mobile number. Only the Hostel Owner can accept or reject their access.</p>
+          </div>
+        </div>
+        <div id="loginRequestsList" class="reminder-list"></div>
+      </section>
+
+      <!-- TAB 3B: TRANSACTIONS & MAIL OUTBOX -->
+      <section class="tab-panel" id="panel-transactions" aria-label="Transactions and Mail Outbox" hidden>
+        <div class="reminders-layout">
+          <section class="card-panel">
+            <div class="panel-header-compact">
+              <h2>Transactions &amp; 24h Owner Confirmation</h2>
+            </div>
+            <p class="muted">When a student submits a payment, confirm money received within 24 hours to update Excel and email both Student &amp; Owner.</p>
+            <div id="ownerTxList" class="reminder-list"></div>
+          </section>
+
+          <section class="card-panel">
+            <h2>Sent Confirmation Mails (Outbox)</h2>
+            <p class="muted">Emails sent to Student (payment time/date &amp; next payment) and Owner (student name, room no &amp; next payment date).</p>
+            <div id="ownerMailList" class="reminder-list"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- TAB 4: ACTIVITY MONITOR -->
+      <section class="tab-panel" id="panel-activity" aria-label="Student Activity Monitor" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Owner Live Monitor — Every Student &amp; Hostel Step</h2>
+            <p>Tracks every sign-up, mobile login, sign-out, In/Out hostel status change, payment, Excel sync, and edit.</p>
+          </div>
+          <div class="filters">
+            <input type="search" id="activitySearch" placeholder="Filter by student or action..." aria-label="Filter activity log">
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Role / Actor</th>
+                <th>Student</th>
+                <th>Step / Action</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="activityTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 5: EXCEL PREVIEW -->
+      <section class="tab-panel" id="panel-excel" aria-label="Excel Workbook Preview" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Live Excel Workbook (<code>hostel_payments.xlsx</code>)</h2>
+            <p>Automatically updated whenever a payment is marked done or a record changes. Path: <code id="excelFilePath">-</code></p>
+          </div>
+          <div class="excel-actions">
+            <button type="button" class="btn btn-secondary" id="syncExcelBtn">Force Sync Excel</button>
+            <a href="/api/excel/download" class="btn btn-success" id="excelTabDownloadLink">Download .xlsx</a>
+          </div>
+        </div>
+        <div class="sheet-tabs" id="excelSheetTabs"></div>
+        <div class="table-wrap">
+          <table class="data-table excel-table" id="excelPreviewTable"></table>
+        </div>
+      </section>
+
+      <!-- TAB 6: OWNER REMINDERS & SETTINGS -->
+      <section class="tab-panel" id="panel-reminders" aria-label="Owner Reminders and Settings" hidden>
+        <div class="reminders-layout">
+          <section class="card-panel">
+            <div class="panel-header-compact">
+              <h2>Owner Reminder Log</h2>
+              <button type="button" class="btn btn-warning btn-sm" id="panelProcessAllBtn">Remind All Pending</button>
+            </div>
+            <p class="muted">Every time a student's payment is pending/unpaid, an alert is logged and prepared for the hostel owner.</p>
+            <div class="reminder-list" id="reminderList"></div>
+          </section>
+
+          <section class="card-panel">
+            <h2>Owner &amp; Login Settings</h2>
+            <p class="muted">Configure hostel details, owner login credentials, and optional SMTP email delivery.</p>
+            <form id="ownerSettingsForm" class="stack-form" novalidate>
+              <div class="field">
+                <label for="setHostelName">Hostel Name</label>
+                <input type="text" id="setHostelName" required data-error="setHostelNameErr">
+                <div id="setHostelNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter a hostel name.</div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="setOwnerName">Owner Name</label>
+                  <input type="text" id="setOwnerName" required data-error="setOwnerNameErr">
+                  <div id="setOwnerNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter owner name.</div>
+                </div>
+                <div class="field">
+                  <label for="setOwnerPhone">Owner Mobile</label>
+                  <input type="text" id="setOwnerPhone" required data-error="setOwnerPhoneErr">
+                  <div id="setOwnerPhoneErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter owner mobile.</div>
+                </div>
+              </div>
+              <div class="field">
+                <label for="setOwnerEmail">Owner Email</label>
+                <span id="setOwnerEmailHint" class="hint">Format: owner@example.com</span>
+                <input type="email" id="setOwnerEmail" required aria-describedby="setOwnerEmailHint" data-error="setOwnerEmailErr">
+                <div id="setOwnerEmailErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter a valid email.</div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="setOwnerUsername">Owner Login Username</label>
+                  <input type="text" id="setOwnerUsername" required>
+                </div>
+                <div class="field">
+                  <label for="setOwnerPassword">New Owner Password (optional)</label>
+                  <input type="password" id="setOwnerPassword" placeholder="Leave blank to keep current">
+                </div>
+              </div>
+              <details class="smtp-box">
+                <summary>Owner UPI &amp; Bank Account Details (Shown to Students)</summary>
+                <div class="smtp-fields">
+                  <div class="form-row">
+                    <div class="field">
+                      <label for="setUpiId">UPI ID</label>
+                      <input type="text" id="setUpiId" placeholder="greenviewhostel@upi">
+                    </div>
+                    <div class="field">
+                      <label for="setUpiPayeeName">UPI Payee Name</label>
+                      <input type="text" id="setUpiPayeeName" placeholder="GreenView Student Hostel">
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="field">
+                      <label for="setBankName">Bank Name</label>
+                      <input type="text" id="setBankName" placeholder="State Bank of India">
+                    </div>
+                    <div class="field">
+                      <label for="setBankBranch">Branch</label>
+                      <input type="text" id="setBankBranch" placeholder="MG Road Branch">
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="setBankAccountName">Account Holder Name</label>
+                    <input type="text" id="setBankAccountName">
+                  </div>
+                  <div class="form-row">
+                    <div class="field">
+                      <label for="setBankAccountNumber">Account Number</label>
+                      <input type="text" id="setBankAccountNumber">
+                    </div>
+                    <div class="field">
+                      <label for="setBankIfsc">IFSC Code</label>
+                      <input type="text" id="setBankIfsc">
+                    </div>
+                  </div>
+                </div>
+              </details>
+              <details class="smtp-box">
+                <summary>Optional Real SMTP Email Config</summary>
+                <div class="smtp-fields">
+                  <div class="field">
+                    <label for="setSmtpHost">SMTP Host</label>
+                    <input type="text" id="setSmtpHost" placeholder="smtp.gmail.com">
+                  </div>
+                  <div class="field">
+                    <label for="setSmtpPort">SMTP Port</label>
+                    <input type="number" id="setSmtpPort" value="587">
+                  </div>
+                  <div class="field">
+                    <label for="setSmtpUser">SMTP Username</label>
+                    <input type="text" id="setSmtpUser" placeholder="alerts@yourhostel.com">
+                  </div>
+                  <div class="field">
+                    <label for="setSmtpPass">SMTP Password / App Key</label>
+                    <input type="password" id="setSmtpPass" placeholder="Leave blank to keep existing">
+                  </div>
+                </div>
+              </details>
+              <button type="submit" class="btn btn-primary">Save Owner Settings</button>
+            </form>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- STUDENT PORTAL VIEW (Only: Room Number, Is In Hostel, Next Due Date, Paid Amount, Sign Out) -->
+  <div id="studentView" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">HS</div>
+        <div>
+          <h1 id="spHostelName">GreenView Student Hostel</h1>
+          <p class="subtitle">Student Account &mdash; <strong id="spStudentName">-</strong> (<span id="spStudentPhone">-</span>)</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="theme-switcher" role="group" aria-label="Color Theme">
+          <button type="button" class="theme-btn" data-theme-choice="system">Default</button>
+          <button type="button" class="theme-btn" data-theme-choice="light">Light</button>
+          <button type="button" class="theme-btn" data-theme-choice="dark">Dark</button>
+        </div>
+        <button type="button" class="btn btn-danger-outline" id="studentLogoutBtn">Sign Out</button>
+      </div>
+    </header>
+
+    <div class="portal-hero">
+      <img src="/assets/hostel-banner.svg" alt="Hostel common lounge">
+      <div class="portal-hero-content">
+        <div>
+          <h2>Welcome to Your Hostel Portal</h2>
+          <p>Check your room number, update whether you are in the hostel, view your next due date, and track paid fees.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="student-portal-grid">
+      <article class="card-panel">
+        <img src="/assets/dorm-room.svg" class="sp-room-preview" alt="Hostel dormitory room">
+        <span class="kpi-label">Room Number</span>
+        <div class="sp-metric-big" id="spRoomNumber">-</div>
+        <div id="spRoomSub" class="muted">-</div>
+      </article>
+
+      <article class="card-panel">
+        <span class="kpi-label">In Hostel Status</span>
+        <div style="margin:0.45rem 0" id="spPresenceBadgeWrap"></div>
+        <div id="spPresenceNoteText" class="muted"></div>
+        <div class="row-actions" style="margin-top:0.85rem">
+          <button type="button" class="btn btn-primary btn-sm" id="spMarkInBtn">I am In Hostel</button>
+          <button type="button" class="btn btn-warning btn-sm" id="spMarkOutBtn">I am Out</button>
+        </div>
+      </article>
+
+      <article class="card-panel">
+        <span class="kpi-label">Next Due Date</span>
+        <div class="sp-metric-big" id="spNextDueDate">-</div>
+        <div id="spDueStatusSub" class="muted">-</div>
+      </article>
+
+      <article class="card-panel">
+        <span class="kpi-label">Paid Amount</span>
+        <div class="sp-metric-big" id="spPaidAmount">INR 0</div>
+        <div id="spPaymentSub" class="muted">-</div>
+        <div id="spPayActions" style="margin-top:0.85rem"></div>
+      </article>
+    </div>
+
+    <div class="reminders-layout" style="margin-top:1.25rem">
+      <section class="card-panel">
+        <h2>My Transactions</h2>
+        <p class="muted">Every fee payment you submit is recorded here (Owner confirms within 24 hours).</p>
+        <div id="spTxList" class="reminder-list"></div>
+      </section>
+      <section class="card-panel">
+        <h2>My Confirmation Mails</h2>
+        <p class="muted">Payment confirmation emails with payment time/date and your next payment date.</p>
+        <div id="spMailList" class="reminder-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- STUDENT UPI QR & BANK PAYMENT MODAL -->
+  <dialog id="studentPayDialog" closedby="any" aria-labelledby="studentPayTitle">
+    <div class="dialog-header">
+      <h1 id="studentPayTitle">Pay Hostel Fee (UPI QR &amp; Bank Details)</h1>
+      <button type="button" class="icon-close" data-close-dialog="studentPayDialog" aria-label="Close dialog">&times;</button>
+    </div>
+    <form id="studentPayForm" class="stack-form">
+      <div class="pay-methods-grid">
+        <div class="qr-box">
+          <img id="spQrImage" src="" alt="Owner UPI QR Code" width="180" height="180">
+          <div class="muted" style="margin-top:0.4rem">Scan with any UPI app</div>
+          <div style="font-weight:700;font-size:0.86rem" id="spUpiIdText">-</div>
+        </div>
+        <div class="bank-box">
+          <strong>Owner Bank Account Details</strong>
+          <div id="spBankDetails" class="sp-details" style="margin-top:0.45rem"></div>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="spPayMethod">Payment Method Used</label>
+          <select id="spPayMethod">
+            <option value="UPI">UPI (QR / UPI ID)</option>
+            <option value="Bank Transfer">Bank Transfer (NEFT / IMPS)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="spPayRef">Transaction / UTR Reference ID</label>
+          <input type="text" id="spPayRef" placeholder="e.g. UTR4321987650">
+        </div>
+      </div>
+      <p class="muted" style="margin:0">After submitting, the Owner receives a notification and has <strong>24 hours</strong> to confirm the money arrived.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-close-dialog="studentPayDialog">Cancel</button>
+        <button type="submit" class="btn btn-success">I Have Paid &mdash; Submit for 24h Verification</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL 1: ADD / EDIT ROOM -->
+  <dialog id="roomDialog" closedby="any" aria-labelledby="roomDialogTitle">
+    <div class="dialog-header">
+      <h1 id="roomDialogTitle">Add Hostel Room</h1>
+      <button type="button" class="icon-close" data-close-dialog="roomDialog" aria-label="Close dialog">&times;</button>
+    </div>
+    <form id="roomForm" class="stack-form" novalidate>
+      <input type="hidden" id="editRoomId">
+      <div class="field">
+        <label for="roomNumber">Room Number</label>
+        <span id="roomNumberHint" class="hint">Example: 104, 204, A-12</span>
+        <input type="text" id="roomNumber" required autofocus aria-describedby="roomNumberHint" data-error="roomNumberErr">
+        <div id="roomNumberErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Please enter a room number.</div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="roomFloor">Floor</label>
+          <input type="text" id="roomFloor" value="Floor 1" required data-error="roomFloorErr">
+          <div id="roomFloorErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter a floor label.</div>
+        </div>
+        <div class="field">
+          <label for="roomType">Room Type</label>
+          <input type="text" id="roomType" value="6-Bed Dorm" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="roomBeds">Number of Beds (Default 6 — set 1–100)</label>
+          <input type="number" id="roomBeds" min="1" max="100" value="6" required data-error="roomBedsErr">
+          <div id="roomBedsErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter between 1 and 100 beds.</div>
+        </div>
+        <div class="field">
+          <label for="roomRent">Monthly Rent per Bed (INR)</label>
+          <input type="number" id="roomRent" min="0" step="100" value="5000" required data-error="roomRentErr">
+          <div id="roomRentErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter a valid monthly rent.</div>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-close-dialog="roomDialog">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="roomSubmitBtn">Save Room</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL 2: ADD / EDIT STUDENT -->
+  <dialog id="studentDialog" closedby="any" aria-labelledby="studentDialogTitle">
+    <div class="dialog-header">
+      <h1 id="studentDialogTitle">Add Student &amp; Assign Bed</h1>
+      <button type="button" class="icon-close" data-close-dialog="studentDialog" aria-label="Close dialog">&times;</button>
+    </div>
+    <form id="studentForm" class="stack-form" novalidate>
+      <input type="hidden" id="editStudentId">
+      <div class="form-row">
+        <div class="field">
+          <label for="studentName">Student Full Name</label>
+          <input type="text" id="studentName" required autofocus data-error="studentNameErr">
+          <div id="studentNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter the student's full name.</div>
+        </div>
+        <div class="field">
+          <label for="studentPhone">Mobile Number (Required for Login)</label>
+          <span id="studentPhoneHint" class="hint">Format: +91-9876543210 or 10 digits</span>
+          <input type="tel" id="studentPhone" required aria-describedby="studentPhoneHint" data-error="studentPhoneErr">
+          <div id="studentPhoneErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter a valid mobile number.</div>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="studentCourse">Course / Department</label>
+          <input type="text" id="studentCourse" placeholder="e.g. B.Tech CSE">
+        </div>
+        <div class="field">
+          <label for="studentDueDate">Next Fee Due Date</label>
+          <input type="date" id="studentDueDate" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="studentRoom">Assign Room</label>
+          <select id="studentRoom" required data-error="studentRoomErr"></select>
+          <div id="studentRoomErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Select a room with an available bed.</div>
+        </div>
+        <div class="field">
+          <label for="studentBed">Select Bed</label>
+          <select id="studentBed" required></select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="studentInHostel">Currently in Hostel?</label>
+          <select id="studentInHostel">
+            <option value="true">Yes — In Hostel</option>
+            <option value="false">No — Not in Hostel</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="studentStatusNote">Presence Status Note</label>
+          <input type="text" id="studentStatusNote" placeholder="Present in Hostel / On Leave">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="studentFee">Monthly Fee (INR)</label>
+          <input type="number" id="studentFee" min="0" step="100" value="5000" required>
+        </div>
+        <div class="field">
+          <label for="studentLoginApproved">Owner Login Acceptance</label>
+          <select id="studentLoginApproved">
+            <option value="true">Accepted by Owner (Can Login)</option>
+            <option value="false">Pending Owner Acceptance</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="studentPaymentDone">Payment Status</label>
+          <select id="studentPaymentDone">
+            <option value="true">Payment Done (Update Excel)</option>
+            <option value="false">Payment Pending (Send Owner Reminder)</option>
+          </select>
+        </div>
+        <div class="field" id="paymentMethodWrap">
+          <label for="studentPaymentMethod">Payment Method</label>
+          <select id="studentPaymentMethod">
+            <option value="UPI">UPI</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+            <option value="Card">Card</option>
+            <option value="Cash">Cash</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="studentPassword">Student Password (default: <code>student123</code>)</label>
+        <input type="password" id="studentPassword" placeholder="Leave blank to keep existing or use student123">
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-close-dialog="studentDialog">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="studentSubmitBtn">Save Student</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL 3: RECORD PAYMENT -->
+  <dialog id="recordPaymentDialog" closedby="any" aria-labelledby="recordPaymentTitle">
+    <div class="dialog-header">
+      <h1 id="recordPaymentTitle">Confirm Payment &amp; Update Excel</h1>
+      <button type="button" class="icon-close" data-close-dialog="recordPaymentDialog" aria-label="Close dialog">&times;</button>
+    </div>
+    <form id="recordPaymentForm" class="stack-form">
+      <p id="recordPaymentSummary" class="muted"></p>
+      <input type="hidden" id="payStudentId">
+      <div class="field">
+        <label for="confirmPayMethod">Payment Method</label>
+        <select id="confirmPayMethod" autofocus>
+          <option value="UPI">UPI</option>
+          <option value="Bank Transfer">Bank Transfer</option>
+          <option value="Card">Card</option>
+          <option value="Cash">Cash</option>
+        </select>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-close-dialog="recordPaymentDialog">Cancel</button>
+        <button type="submit" class="btn btn-success">Mark Paid &amp; Update Excel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL 4: APPROVE NEW MOBILE LOGIN REQUEST (ASSIGN ROOM/BED) -->
+  <dialog id="approveNewLoginDialog" closedby="any" aria-labelledby="approveNewLoginTitle">
+    <div class="dialog-header">
+      <h1 id="approveNewLoginTitle">Accept Student &amp; Assign Room/Bed</h1>
+      <button type="button" class="icon-close" data-close-dialog="approveNewLoginDialog" aria-label="Close dialog">&times;</button>
+    </div>
+    <form id="approveNewLoginForm" class="stack-form">
+      <p id="approveNewLoginSummary" class="muted"></p>
+      <input type="hidden" id="approveReqId">
+      <div class="form-row">
+        <div class="field">
+          <label for="approveReqRoom">Assign Room</label>
+          <select id="approveReqRoom" required></select>
+        </div>
+        <div class="field">
+          <label for="approveReqBed">Select Bed</label>
+          <select id="approveReqBed" required></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="approveReqFee">Monthly Fee (INR)</label>
+        <input type="number" id="approveReqFee" min="0" step="100" required>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-close-dialog="approveNewLoginDialog">Cancel</button>
+        <button type="submit" class="btn btn-success">Accept Login &amp; Add Student</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toastBanner" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

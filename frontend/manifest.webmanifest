@@ -1,0 +1,16 @@
+{
+  "name": "HostelSync — Hostel Management",
+  "short_name": "HostelSync",
+  "description": "Manage hostel rooms, 6-bed dorms, student presence, UPI/bank payments, Excel sync, and owner alerts.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "/assets/hostel-hero.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
