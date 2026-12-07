@@ -54,6 +54,9 @@
         <button type="button" class="role-tab" data-login-mode="owner-signup" role="tab" aria-selected="false">
           Owner Sign Up
         </button>
+        <button type="button" class="role-tab" data-login-mode="admin-login" role="tab" aria-selected="false">
+          Admin Login
+        </button>
       </div>
 
       <div id="loginStatusBanner" class="status-banner" hidden></div>
@@ -105,8 +108,11 @@
               <input type="text" id="ownerSignupUsername" placeholder="e.g. owner">
             </div>
             <div class="field">
-              <label for="ownerSignupCode">Hostel Code (for students)</label>
-              <input type="text" id="ownerSignupCode" placeholder="e.g. HOSTEL01 (auto if blank)">
+              <label for="ownerSignupCode">Unique Hostel Code (for students)</label>
+              <div style="display:flex;gap:0.4rem">
+                <input type="text" id="ownerSignupCode" placeholder="e.g. HOSTEL01" style="flex:1">
+                <button type="button" class="btn btn-secondary btn-sm" id="genSignupCodeBtn">Generate</button>
+              </div>
             </div>
           </div>
         </div>
@@ -381,8 +387,11 @@
                   <div id="setHostelNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter a hostel name.</div>
                 </div>
                 <div class="field">
-                  <label for="setHostelCode">Hostel Code (for Student Login)</label>
-                  <input type="text" id="setHostelCode" required>
+                  <label for="setHostelCode">Unique Hostel Code (for Student Login)</label>
+                  <div style="display:flex;gap:0.4rem">
+                    <input type="text" id="setHostelCode" required style="flex:1">
+                    <button type="button" class="btn btn-secondary btn-sm" id="genSettingsCodeBtn">Generate</button>
+                  </div>
                 </div>
               </div>
               <div class="form-row">

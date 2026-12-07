@@ -251,6 +251,9 @@ class HostelService:
                 conn.execute("ALTER TABLE owner_settings ADD COLUMN owner_password_hash TEXT NOT NULL DEFAULT ''")
             for col_name, col_def in [
                 ("hostel_code", "TEXT NOT NULL DEFAULT 'HOSTEL01'"),
+                ("admin_username", "TEXT NOT NULL DEFAULT 'admin'"),
+                ("admin_password_hash", "TEXT NOT NULL DEFAULT ''"),
+                ("app_active", "INTEGER NOT NULL DEFAULT 1"),
                 ("upi_id", "TEXT NOT NULL DEFAULT 'greenviewhostel@upi'"),
                 ("upi_payee_name", "TEXT NOT NULL DEFAULT 'GreenView Student Hostel'"),
                 ("bank_name", "TEXT NOT NULL DEFAULT 'State Bank of India'"),
@@ -305,11 +308,18 @@ class HostelService:
                 """,
                 (_hash_password("owner123"),),
             )
-            owner_row = conn.execute("SELECT owner_username, owner_password_hash FROM owner_settings WHERE id = 1").fetchone()
+            owner_row = conn.execute(
+                "SELECT owner_username, owner_password_hash, admin_username, admin_password_hash FROM owner_settings WHERE id = 1"
+            ).fetchone()
             if owner_row and not owner_row["owner_password_hash"]:
                 conn.execute(
                     "UPDATE owner_settings SET owner_username = ?, owner_password_hash = ? WHERE id = 1",
                     (owner_row["owner_username"] or "owner", _hash_password("owner123")),
+                )
+            if owner_row and not owner_row["admin_password_hash"]:
+                conn.execute(
+                    "UPDATE owner_settings SET admin_username = ?, admin_password_hash = ? WHERE id = 1",
+                    (owner_row["admin_username"] or "admin", _hash_password("admin123")),
                 )
 
             room_count = conn.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
@@ -579,15 +589,40 @@ class HostelService:
         full_name: str = "",
         hostel_code: str = "",
     ) -> dict[str, Any]:
-        """Authenticate 'owner' (username/email/phone + password) or 'student' (mobile number + owner approval)."""
+        """Authenticate 'admin', 'owner', or 'student' (Hostel Code + mobile number + owner approval)."""
         role = (role or "").strip().lower()
         ident = (identifier or "").strip()
-        if role not in ("owner", "student"):
-            raise ValueError("Role must be 'owner' or 'student'.")
+        if role not in ("admin", "owner", "student"):
+            raise ValueError("Role must be 'admin', 'owner', or 'student'.")
         if not ident:
             raise ValueError("Mobile number or username is required.")
 
         with self._connect() as conn:
+            if role == "admin":
+                if not password:
+                    raise ValueError("Admin password is required.")
+                row = conn.execute("SELECT * FROM owner_settings WHERE id = 1").fetchone()
+                if (
+                    not row
+                    or ident.lower() != (row["admin_username"] or "admin").lower()
+                    or not _verify_password(password, row["admin_password_hash"])
+                ):
+                    raise ValueError("Invalid admin username or password.")
+                token = secrets.token_urlsafe(32)
+                conn.execute(
+                    "INSERT INTO sessions (token, role, student_id, username, created_at) VALUES (?, 'admin', NULL, ?, ?)",
+                    (token, row["admin_username"], _now_iso()),
+                )
+                self._log_activity(conn, "admin", "Super Admin", "Admin Login", f"Signed in as {row['admin_username']}")
+                return {
+                    "status": "authenticated",
+                    "token": token,
+                    "role": "admin",
+                    "username": row["admin_username"],
+                    "display_name": "Application Admin",
+                    "student_id": None,
+                }
+
             if role == "owner":
                 if not password:
                     raise ValueError("Owner password is required.")
@@ -845,6 +880,15 @@ class HostelService:
             sess = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
             if not sess:
                 return None
+            if sess["role"] == "admin":
+                owner = conn.execute("SELECT admin_username FROM owner_settings WHERE id = 1").fetchone()
+                return {
+                    "token": sess["token"],
+                    "role": "admin",
+                    "username": owner["admin_username"] if owner else sess["username"],
+                    "display_name": "Application Admin",
+                    "student_id": None,
+                }
             if sess["role"] == "owner":
                 owner = conn.execute("SELECT owner_name, owner_username FROM owner_settings WHERE id = 1").fetchone()
                 return {
@@ -906,6 +950,10 @@ class HostelService:
         return {
             "hostel_name": owner["hostel_name"] if owner else "hostel defalut name",
             "hostel_code": owner["hostel_code"] if owner else "HOSTEL01",
+            "admin": {
+                "username": "admin",
+                "name": "Application Admin",
+            },
             "owner": {
                 "username": owner["owner_username"] if owner else "owner",
                 "phone": owner["owner_phone"] if owner else "+91-9876543210",
@@ -1302,6 +1350,7 @@ class HostelService:
             # Never expose password hashes or SMTP secrets
             settings["has_smtp_password"] = bool(settings.pop("smtp_password", ""))
             settings["has_owner_password"] = bool(settings.pop("owner_password_hash", ""))
+            settings.pop("admin_password_hash", None)
 
             rooms_raw = [dict(r) for r in conn.execute("SELECT * FROM rooms ORDER BY room_number").fetchall()]
             students_raw = [

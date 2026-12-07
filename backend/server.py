@@ -98,15 +98,15 @@ def create_handler(service: HostelService):
             sess = self._require_auth()
             if not sess:
                 return None
-            if sess["role"] != "owner":
-                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Owner permission required for this action."})
+            if sess["role"] not in ("owner", "admin"):
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Owner or Admin permission required for this action."})
                 return None
             return sess
 
         def _scoped_state_for_session(self, sess: dict[str, Any], action_message: str | None = None) -> dict[str, Any]:
-            if sess["role"] == "owner":
+            if sess["role"] in ("owner", "admin"):
                 data = service.get_dashboard()
-                data["role"] = "owner"
+                data["role"] = sess["role"]
             else:
                 data = service.get_student_portal(int(sess["student_id"]))
             if action_message:

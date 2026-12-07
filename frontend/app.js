@@ -115,6 +115,7 @@ async function showLoginScreen() {
 function renderLoginFormForMode() {
   const isOwnerLogin = state.loginMode === 'owner-login';
   const isOwnerSignup = state.loginMode === 'owner-signup';
+  const isAdminLogin = state.loginMode === 'admin-login';
   const isStudentSignup = state.loginMode === 'student-signup';
 
   $$('.role-tab').forEach((btn) => {
@@ -124,8 +125,8 @@ function renderLoginFormForMode() {
   });
 
   $('#loginStatusBanner').hidden = true;
-  $('#loginHostelCodeWrap').hidden = isOwnerLogin || isOwnerSignup;
-  $('#loginHostelCode').required = !(isOwnerLogin || isOwnerSignup);
+  $('#loginHostelCodeWrap').hidden = isOwnerLogin || isOwnerSignup || isAdminLogin;
+  $('#loginHostelCode').required = !(isOwnerLogin || isOwnerSignup || isAdminLogin);
   $('#signupNameWrap').hidden = !(isStudentSignup || isOwnerSignup);
   $('#signupCourseWrap').hidden = !isStudentSignup;
   $('#ownerSignupFields').hidden = !isOwnerSignup;
@@ -136,7 +137,12 @@ function renderLoginFormForMode() {
   $('#ownerSignupPhone').required = isOwnerSignup;
   $('#ownerSignupUsername').required = isOwnerSignup;
 
-  if (isOwnerLogin) {
+  if (isAdminLogin) {
+    $('#loginIdentifierLabel').textContent = 'Admin Username';
+    $('#loginIdentifierHint').textContent = 'Demo admin login: admin';
+    $('#loginPasswordHint').innerHTML = 'Demo admin password: <code>admin123</code>';
+    $('#loginSubmitBtn').textContent = 'Sign In as Application Admin';
+  } else if (isOwnerLogin) {
     $('#loginIdentifierLabel').textContent = 'Owner Username, Email, or Mobile';
     $('#loginIdentifierHint').textContent = 'Demo owner login: owner (or +91-9876543210)';
     $('#loginPasswordHint').innerHTML = 'Demo owner password: <code>owner123</code>';
@@ -164,6 +170,16 @@ function renderLoginFormForMode() {
 function renderDemoAccountChips() {
   const container = $('#demoAccountPills');
   if (!state.demoAccounts) return;
+
+  if (state.loginMode === 'admin-login') {
+    const a = state.demoAccounts.admin || { username: 'admin', name: 'Application Admin' };
+    container.innerHTML = `
+      <button type="button" class="demo-chip" data-fill-login="${escapeHtml(a.username)}" data-fill-pass="admin123">
+        Admin: <strong>${escapeHtml(a.name)}</strong> (${escapeHtml(a.username)})
+      </button>
+    `;
+    return;
+  }
 
   if (state.loginMode === 'owner-login') {
     const o = state.demoAccounts.owner;
@@ -200,11 +216,12 @@ function renderDemoAccountChips() {
 
 async function loadAuthorizedView() {
   const data = await apiFetch('/api/dashboard');
-  if (state.user.role === 'owner' || data.role === 'owner') {
+  if (state.user.role === 'owner' || state.user.role === 'admin' || data.role === 'owner' || data.role === 'admin') {
     $('#loginView').hidden = true;
     $('#studentView').hidden = true;
     $('#ownerView').hidden = false;
-    $('#ownerHeaderUser').textContent = `${state.user.display_name} (${state.user.username})`;
+    const roleLabel = state.user.role === 'admin' ? 'Admin Console' : 'Owner';
+    $('#ownerHeaderUser').textContent = `${state.user.display_name} (${roleLabel})`;
     const dlUrl = state.token ? `/api/excel/download?token=${encodeURIComponent(state.token)}` : '/api/excel/download';
     $('#downloadExcelLink').href = dlUrl;
     $('#excelTabDownloadLink').href = dlUrl;
@@ -947,7 +964,12 @@ function setupEventListeners() {
 
     const isStudentSignup = state.loginMode === 'student-signup';
     const isOwnerSignup = state.loginMode === 'owner-signup';
-    const role = state.loginMode === 'owner-login' ? 'owner' : 'student';
+    const role =
+      state.loginMode === 'admin-login'
+        ? 'admin'
+        : state.loginMode === 'owner-login'
+        ? 'owner'
+        : 'student';
     const endpoint = isOwnerSignup
       ? '/api/auth/register-owner'
       : isStudentSignup
@@ -1007,6 +1029,14 @@ function setupEventListeners() {
       banner.textContent = err.message;
       banner.hidden = false;
     }
+  });
+
+  const makeCode = () => `HST${Math.floor(1000 + Math.random() * 9000)}`;
+  $('#genSignupCodeBtn')?.addEventListener('click', () => {
+    $('#ownerSignupCode').value = makeCode();
+  });
+  $('#genSettingsCodeBtn')?.addEventListener('click', () => {
+    $('#setHostelCode').value = makeCode();
   });
 
   $('#ownerLogoutBtn').addEventListener('click', handleLogout);
