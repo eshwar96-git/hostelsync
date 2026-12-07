@@ -32,6 +32,8 @@ class HostelServiceTests(unittest.TestCase):
         self.assertEqual(s["available_beds"], 10)
         self.assertEqual(dash["rooms"][0]["room_number"], "101")
         self.assertEqual(dash["rooms"][0]["total_beds"], 6)
+        self.assertEqual(dash["owner_settings"]["hostel_name"], "hostel defalut name")
+        self.assertEqual(dash["owner_settings"]["hostel_code"], "HOSTEL01")
         self.assertTrue(Path(s["excel_path"]).exists())
 
     def test_add_edit_and_delete_room(self) -> None:
@@ -104,8 +106,12 @@ class HostelServiceTests(unittest.TestCase):
         owner_auth = self.service.authenticate("owner", "owner", "owner123")
         self.assertEqual(owner_auth["status"], "authenticated")
 
-        # Approved student logs in and sees scoped fields (room_number, in_hostel, next_due_date, paid_amount)
-        ok_auth = self.service.authenticate("student", "9811100001", "student123")
+        # Wrong hostel code is rejected
+        with self.assertRaises(ValueError):
+            self.service.authenticate("student", "9811100001", "student123", hostel_code="WRONGCODE")
+
+        # Approved student logs in with Hostel Code + mobile number
+        ok_auth = self.service.authenticate("student", "9811100001", "student123", hostel_code="HOSTEL01")
         self.assertEqual(ok_auth["status"], "authenticated")
         portal = self.service.get_student_portal(ok_auth["student_id"])
         self.assertEqual(portal["me"]["room_number"], "101")
@@ -118,8 +124,8 @@ class HostelServiceTests(unittest.TestCase):
         self.service.toggle_hostel_presence(ok_auth["student_id"], False, "Out", actor_role="student", actor_name="Aarav Patel")
         self.service.logout(ok_auth["token"])
 
-        # New student signs up with custom password -> pending owner acceptance
-        reg = self.service.register_student("Priya SignUp", "+91-9123456789", "priyapass", "B.Tech")
+        # New student signs up with custom password + Hostel Code -> pending owner acceptance
+        reg = self.service.register_student("Priya SignUp", "+91-9123456789", "priyapass", "B.Tech", hostel_code="HOSTEL01")
         self.assertEqual(reg["status"], "pending_approval")
 
         dash = self.service.get_dashboard()
@@ -127,8 +133,8 @@ class HostelServiceTests(unittest.TestCase):
         room_101 = next(r for r in dash["rooms"] if r["room_number"] == "101")
         self.service.approve_login_request(priya_req["id"], room_id=room_101["id"])
 
-        # Priya can now log in with her chosen password
-        priya_auth = self.service.authenticate("student", "9123456789", "priyapass")
+        # Priya can now log in with her chosen password + Hostel Code
+        priya_auth = self.service.authenticate("student", "9123456789", "priyapass", hostel_code="HOSTEL01")
         self.assertEqual(priya_auth["status"], "authenticated")
         self.assertEqual(priya_auth["display_name"], "Priya SignUp")
 
@@ -143,7 +149,7 @@ class HostelServiceTests(unittest.TestCase):
         from backend.qr_svg import generate_qr_svg
 
         # Siddharth (unpaid student) logs in and sees owner UPI QR + bank details
-        s_auth = self.service.authenticate("student", "9811100004", "student123")
+        s_auth = self.service.authenticate("student", "9811100004", "student123", hostel_code="HOSTEL01")
         self.assertEqual(s_auth["status"], "authenticated")
         portal = self.service.get_student_portal(s_auth["student_id"])
         self.assertIn("upi://pay?", portal["owner_payment_details"]["upi_uri"])

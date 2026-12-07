@@ -186,6 +186,7 @@ def create_handler(service: HostelService):
                         identifier=str(body.get("identifier", "")),
                         password=str(body.get("password", "")),
                         full_name=str(body.get("full_name", "")),
+                        hostel_code=str(body.get("hostel_code", "")),
                     )
                     if res.get("status") == "authenticated":
                         cookie_val = f"{SESSION_COOKIE}={res['token']}; Path=/; HttpOnly; SameSite=Lax"
@@ -202,6 +203,7 @@ def create_handler(service: HostelService):
                         owner_phone=str(body.get("owner_phone", "")),
                         owner_username=str(body.get("owner_username", "")),
                         password=str(body.get("password", "")),
+                        hostel_code=str(body.get("hostel_code", "")),
                     )
                     cookie_val = f"{SESSION_COOKIE}={res['token']}; Path=/; HttpOnly; SameSite=Lax"
                     self._send_json(HTTPStatus.OK, res, extra_headers={"Set-Cookie": cookie_val})
@@ -213,6 +215,7 @@ def create_handler(service: HostelService):
                         phone=str(body.get("phone", "")),
                         password=str(body.get("password", "")),
                         course_or_work=str(body.get("course_or_work", "")),
+                        hostel_code=str(body.get("hostel_code", "")),
                     )
                     self._send_json(HTTPStatus.ACCEPTED, res)
                     return

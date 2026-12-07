@@ -30,7 +30,7 @@
           <div class="login-brand">
             <div class="brand-icon" aria-hidden="true">HS</div>
             <div>
-              <h1 id="loginHostelName">GreenView Student Hostel</h1>
+              <h1 id="loginHostelName">hostel defalut name</h1>
               <p class="subtitle">Owner &amp; Student Sign In / Sign Up</p>
             </div>
           </div>
@@ -59,6 +59,13 @@
       <div id="loginStatusBanner" class="status-banner" hidden></div>
 
       <form id="loginForm" class="stack-form" novalidate>
+        <div class="field" id="loginHostelCodeWrap">
+          <label for="loginHostelCode">Hostel Code</label>
+          <span class="hint">Ask your Hostel Owner for the code (Demo: <code>HOSTEL01</code>)</span>
+          <input type="text" id="loginHostelCode" placeholder="e.g. HOSTEL01" required data-error="loginHostelCodeErr">
+          <div id="loginHostelCodeErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Please enter your Hostel Code.</div>
+        </div>
+
         <div class="field" id="signupNameWrap" hidden>
           <label for="loginStudentName">Student Full Name</label>
           <input type="text" id="loginStudentName" placeholder="e.g. Priya Sharma" data-error="loginStudentNameErr">
@@ -92,9 +99,15 @@
               <input type="email" id="ownerSignupEmail" placeholder="owner@hostel.com">
             </div>
           </div>
-          <div class="field">
-            <label for="ownerSignupUsername">Owner Username</label>
-            <input type="text" id="ownerSignupUsername" placeholder="e.g. owner">
+          <div class="form-row">
+            <div class="field">
+              <label for="ownerSignupUsername">Owner Username</label>
+              <input type="text" id="ownerSignupUsername" placeholder="e.g. owner">
+            </div>
+            <div class="field">
+              <label for="ownerSignupCode">Hostel Code (for students)</label>
+              <input type="text" id="ownerSignupCode" placeholder="e.g. HOSTEL01 (auto if blank)">
+            </div>
           </div>
         </div>
 
@@ -125,8 +138,8 @@
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">HS</div>
         <div>
-          <h1 id="hostelTitle">GreenView Student Hostel</h1>
-          <p class="subtitle">Owner Portal &mdash; Logged in as <strong id="ownerHeaderUser">Owner</strong></p>
+          <h1 id="hostelTitle">hostel defalut name</h1>
+          <p class="subtitle">Owner Portal &mdash; Logged in as <strong id="ownerHeaderUser">Owner</strong> &bull; Hostel Code: <code id="ownerHeaderCode">HOSTEL01</code></p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -361,10 +374,16 @@
             <h2>Owner &amp; Login Settings</h2>
             <p class="muted">Configure hostel details, owner login credentials, and optional SMTP email delivery.</p>
             <form id="ownerSettingsForm" class="stack-form" novalidate>
-              <div class="field">
-                <label for="setHostelName">Hostel Name</label>
-                <input type="text" id="setHostelName" required data-error="setHostelNameErr">
-                <div id="setHostelNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter a hostel name.</div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="setHostelName">Hostel Name</label>
+                  <input type="text" id="setHostelName" required data-error="setHostelNameErr">
+                  <div id="setHostelNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Enter a hostel name.</div>
+                </div>
+                <div class="field">
+                  <label for="setHostelCode">Hostel Code (for Student Login)</label>
+                  <input type="text" id="setHostelCode" required>
+                </div>
               </div>
               <div class="form-row">
                 <div class="field">
@@ -468,7 +487,7 @@
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">HS</div>
         <div>
-          <h1 id="spHostelName">GreenView Student Hostel</h1>
+          <h1 id="spHostelName">hostel defalut name</h1>
           <p class="subtitle">Student Account &mdash; <strong id="spStudentName">-</strong> (<span id="spStudentPhone">-</span>)</p>
         </div>
       </div>

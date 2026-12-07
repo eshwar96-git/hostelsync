@@ -112,7 +112,8 @@ class HostelService:
                 """
                 CREATE TABLE IF NOT EXISTS owner_settings (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
-                    hostel_name TEXT NOT NULL DEFAULT 'GreenView Student Hostel',
+                    hostel_name TEXT NOT NULL DEFAULT 'hostel defalut name',
+                    hostel_code TEXT NOT NULL DEFAULT 'HOSTEL01',
                     owner_name TEXT NOT NULL DEFAULT 'Rajesh Sharma',
                     owner_email TEXT NOT NULL DEFAULT 'owner@greenviewhostel.demo',
                     owner_phone TEXT NOT NULL DEFAULT '+91-9876543210',
@@ -249,6 +250,7 @@ class HostelService:
             if "owner_password_hash" not in owner_cols:
                 conn.execute("ALTER TABLE owner_settings ADD COLUMN owner_password_hash TEXT NOT NULL DEFAULT ''")
             for col_name, col_def in [
+                ("hostel_code", "TEXT NOT NULL DEFAULT 'HOSTEL01'"),
                 ("upi_id", "TEXT NOT NULL DEFAULT 'greenviewhostel@upi'"),
                 ("upi_payee_name", "TEXT NOT NULL DEFAULT 'GreenView Student Hostel'"),
                 ("bank_name", "TEXT NOT NULL DEFAULT 'State Bank of India'"),
@@ -298,8 +300,8 @@ class HostelService:
             conn.execute(
                 """
                 INSERT OR IGNORE INTO owner_settings (
-                    id, hostel_name, owner_name, owner_email, owner_phone, owner_username, owner_password_hash
-                ) VALUES (1, 'GreenView Student Hostel', 'Rajesh Sharma', 'owner@greenviewhostel.demo', '+91-9876543210', 'owner', ?)
+                    id, hostel_name, hostel_code, owner_name, owner_email, owner_phone, owner_username, owner_password_hash
+                ) VALUES (1, 'hostel defalut name', 'HOSTEL01', 'Rajesh Sharma', 'owner@greenviewhostel.demo', '+91-9876543210', 'owner', ?)
                 """,
                 (_hash_password("owner123"),),
             )
@@ -439,6 +441,7 @@ class HostelService:
         owner_phone: str,
         owner_username: str,
         password: str,
+        hostel_code: str = "",
     ) -> dict[str, Any]:
         """Register / update the Hostel Owner account and sign them in immediately."""
         h_name = (hostel_name or "").strip()
@@ -447,6 +450,7 @@ class HostelService:
         o_phone = (owner_phone or "").strip()
         o_user = (owner_username or "").strip() or "owner"
         pwd = (password or "").strip()
+        h_code = re.sub(r"[^A-Z0-9_-]", "", (hostel_code or "").strip().upper()) or f"HST{secrets.randbelow(9000) + 1000}"
         if not h_name or not o_name or not o_phone or not pwd:
             raise ValueError("Hostel name, owner name, mobile number, and password are required.")
 
@@ -455,24 +459,25 @@ class HostelService:
             conn.execute(
                 """
                 UPDATE owner_settings
-                SET hostel_name = ?, owner_name = ?, owner_email = ?, owner_phone = ?,
+                SET hostel_name = ?, hostel_code = ?, owner_name = ?, owner_email = ?, owner_phone = ?,
                     owner_username = ?, owner_password_hash = ?
                 WHERE id = 1
                 """,
-                (h_name, o_name, o_email, o_phone, o_user, pwd_hash),
+                (h_name, h_code, o_name, o_email, o_phone, o_user, pwd_hash),
             )
             token = secrets.token_urlsafe(32)
             conn.execute(
                 "INSERT INTO sessions (token, role, student_id, username, created_at) VALUES (?, 'owner', NULL, ?, ?)",
                 (token, o_user, _now_iso()),
             )
-            self._log_activity(conn, "owner", o_name, "Owner Sign Up", f"Registered hostel '{h_name}' as {o_user}")
+            self._log_activity(conn, "owner", o_name, "Owner Sign Up", f"Registered hostel '{h_name}' (Code: {h_code}) as {o_user}")
         return {
             "status": "authenticated",
             "token": token,
             "role": "owner",
             "username": o_user,
             "display_name": o_name,
+            "hostel_code": h_code,
             "student_id": None,
         }
 
@@ -482,11 +487,13 @@ class HostelService:
         phone: str,
         password: str = "student123",
         course_or_work: str = "",
+        hostel_code: str = "",
     ) -> dict[str, Any]:
-        """Student Sign-Up with mobile number; queued for Owner acceptance."""
+        """Student Sign-Up with mobile number + Hostel Code; queued for Owner acceptance."""
         name = (full_name or "").strip()
         phone_str = (phone or "").strip()
         norm_phone = _normalize_phone(phone_str)
+        code_in = (hostel_code or "").strip().upper()
         if not name:
             raise ValueError("Full name is required to sign up.")
         if len(norm_phone) < 6:
@@ -496,6 +503,10 @@ class HostelService:
         now = _now_iso()
 
         with self._connect() as conn:
+            owner_row = conn.execute("SELECT hostel_code FROM owner_settings WHERE id = 1").fetchone()
+            expected_code = (owner_row["hostel_code"] if owner_row else "HOSTEL01").strip().upper()
+            if not code_in or code_in != expected_code:
+                raise ValueError("Invalid Hostel Code. Please enter the code provided by your Hostel Owner.")
             existing = next(
                 (s for s in conn.execute("SELECT * FROM students").fetchall() if _normalize_phone(s["phone"]) == norm_phone),
                 None,
@@ -560,7 +571,14 @@ class HostelService:
                 "message": f"Sign-up submitted for {name} ({phone_str}). Waiting for the Hostel Owner to accept and assign your room.",
             }
 
-    def authenticate(self, role: str, identifier: str, password: str = "", full_name: str = "") -> dict[str, Any]:
+    def authenticate(
+        self,
+        role: str,
+        identifier: str,
+        password: str = "",
+        full_name: str = "",
+        hostel_code: str = "",
+    ) -> dict[str, Any]:
         """Authenticate 'owner' (username/email/phone + password) or 'student' (mobile number + owner approval)."""
         role = (role or "").strip().lower()
         ident = (identifier or "").strip()
@@ -599,7 +617,12 @@ class HostelService:
                     "student_id": None,
                 }
 
-            # Student MUST log in with mobile number, and login must be accepted by Owner only
+            # Student MUST log in with Hostel Code + mobile number, and login must be accepted by Owner only
+            owner_row = conn.execute("SELECT hostel_code FROM owner_settings WHERE id = 1").fetchone()
+            expected_code = (owner_row["hostel_code"] if owner_row else "HOSTEL01").strip().upper()
+            if (hostel_code or "").strip().upper() != expected_code:
+                raise ValueError("Invalid Hostel Code. Please enter the code provided by your Hostel Owner.")
+
             norm_phone = _normalize_phone(ident)
             if len(norm_phone) < 6:
                 raise ValueError("Please enter a valid mobile number (at least 6 digits).")
@@ -864,7 +887,7 @@ class HostelService:
         """Return demo account directory for quick login switching."""
         with self._connect() as conn:
             owner = conn.execute(
-                "SELECT hostel_name, owner_name, owner_username, owner_phone FROM owner_settings WHERE id = 1"
+                "SELECT hostel_name, hostel_code, owner_name, owner_username, owner_phone FROM owner_settings WHERE id = 1"
             ).fetchone()
             students = [
                 dict(r)
@@ -881,7 +904,8 @@ class HostelService:
             for st in students:
                 st["login_approved"] = bool(st["login_approved"])
         return {
-            "hostel_name": owner["hostel_name"] if owner else "GreenView Student Hostel",
+            "hostel_name": owner["hostel_name"] if owner else "hostel defalut name",
+            "hostel_code": owner["hostel_code"] if owner else "HOSTEL01",
             "owner": {
                 "username": owner["owner_username"] if owner else "owner",
                 "phone": owner["owner_phone"] if owner else "+91-9876543210",
@@ -1920,6 +1944,7 @@ class HostelService:
                 """
                 UPDATE owner_settings
                 SET hostel_name = ?,
+                    hostel_code = ?,
                     owner_name = ?,
                     owner_email = ?,
                     owner_phone = ?,
@@ -1941,6 +1966,7 @@ class HostelService:
                 """,
                 (
                     str(payload.get("hostel_name", current["hostel_name"])).strip(),
+                    re.sub(r"[^A-Z0-9_-]", "", str(payload.get("hostel_code", current["hostel_code"])).strip().upper()) or current["hostel_code"],
                     str(payload.get("owner_name", current["owner_name"])).strip(),
                     str(payload.get("owner_email", current["owner_email"])).strip(),
                     str(payload.get("owner_phone", current["owner_phone"])).strip(),

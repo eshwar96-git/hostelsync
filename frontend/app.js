@@ -105,7 +105,7 @@ async function showLoginScreen() {
   $('#loginStatusBanner').hidden = true;
   try {
     state.demoAccounts = await fetch('/api/auth/demo-accounts').then((r) => r.json());
-    $('#loginHostelName').textContent = state.demoAccounts.hostel_name || 'GreenView Student Hostel';
+    $('#loginHostelName').textContent = state.demoAccounts.hostel_name || 'hostel defalut name';
     renderLoginFormForMode();
   } catch (err) {
     console.error(err);
@@ -124,6 +124,8 @@ function renderLoginFormForMode() {
   });
 
   $('#loginStatusBanner').hidden = true;
+  $('#loginHostelCodeWrap').hidden = isOwnerLogin || isOwnerSignup;
+  $('#loginHostelCode').required = !(isOwnerLogin || isOwnerSignup);
   $('#signupNameWrap').hidden = !(isStudentSignup || isOwnerSignup);
   $('#signupCourseWrap').hidden = !isStudentSignup;
   $('#ownerSignupFields').hidden = !isOwnerSignup;
@@ -252,6 +254,7 @@ async function loadExcelPreview() {
 function renderHeaderAndKpis() {
   const { summary, owner_settings, activity_logs } = state.dashboard;
   $('#hostelTitle').textContent = owner_settings.hostel_name;
+  $('#ownerHeaderCode').textContent = owner_settings.hostel_code || 'HOSTEL01';
   $('#excelSyncedAt').textContent = summary.excel_last_synced || 'Not synced';
   $('#excelFilePath').textContent = summary.excel_path;
 
@@ -650,6 +653,7 @@ function renderReminders() {
 function populateSettingsForm() {
   const s = state.dashboard.owner_settings;
   $('#setHostelName').value = s.hostel_name || '';
+  $('#setHostelCode').value = s.hostel_code || 'HOSTEL01';
   $('#setOwnerName').value = s.owner_name || '';
   $('#setOwnerEmail').value = s.owner_email || '';
   $('#setOwnerPhone').value = s.owner_phone || '';
@@ -952,6 +956,7 @@ function setupEventListeners() {
     const payload = isOwnerSignup
       ? {
           hostel_name: $('#ownerSignupHostel').value,
+          hostel_code: $('#ownerSignupCode').value,
           owner_name: $('#loginStudentName').value,
           owner_phone: $('#ownerSignupPhone').value,
           owner_email: $('#ownerSignupEmail').value,
@@ -962,12 +967,14 @@ function setupEventListeners() {
       ? {
           full_name: $('#loginStudentName').value,
           phone: $('#loginIdentifier').value,
+          hostel_code: $('#loginHostelCode').value,
           course_or_work: $('#loginStudentCourse').value,
           password: $('#loginPassword').value,
         }
       : {
           role,
           identifier: $('#loginIdentifier').value,
+          hostel_code: $('#loginHostelCode').value,
           password: $('#loginPassword').value,
           full_name: $('#loginStudentName').value,
         };
@@ -1159,6 +1166,7 @@ function setupEventListeners() {
         method: 'POST',
         body: JSON.stringify({
           hostel_name: $('#setHostelName').value,
+          hostel_code: $('#setHostelCode').value,
           owner_name: $('#setOwnerName').value,
           owner_email: $('#setOwnerEmail').value,
           owner_phone: $('#setOwnerPhone').value,
@@ -1276,6 +1284,9 @@ function setupEventListeners() {
     if (fillChip) {
       $('#loginIdentifier').value = fillChip.dataset.fillLogin;
       $('#loginPassword').value = fillChip.dataset.fillPass || '';
+      if (state.demoAccounts?.hostel_code && $('#loginHostelCode')) {
+        $('#loginHostelCode').value = state.demoAccounts.hostel_code;
+      }
       if (fillChip.dataset.fillName) $('#loginStudentName').value = fillChip.dataset.fillName;
       if (fillChip.dataset.fillCourse) $('#loginStudentCourse').value = fillChip.dataset.fillCourse;
       return;
