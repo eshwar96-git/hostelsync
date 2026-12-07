@@ -102,6 +102,7 @@ async function showLoginScreen() {
   $('#loginView').hidden = false;
   $('#ownerView').hidden = true;
   $('#studentView').hidden = true;
+  $('#adminView').hidden = true;
   $('#loginStatusBanner').hidden = true;
   try {
     state.demoAccounts = await fetch('/api/auth/demo-accounts').then((r) => r.json());
@@ -216,12 +217,18 @@ function renderDemoAccountChips() {
 
 async function loadAuthorizedView() {
   const data = await apiFetch('/api/dashboard');
-  if (state.user.role === 'owner' || state.user.role === 'admin' || data.role === 'owner' || data.role === 'admin') {
+  if (state.user.role === 'admin' || data.role === 'admin') {
+    $('#loginView').hidden = true;
+    $('#ownerView').hidden = true;
+    $('#studentView').hidden = true;
+    $('#adminView').hidden = false;
+    applyAdminDashboard(data);
+  } else if (state.user.role === 'owner' || data.role === 'owner') {
     $('#loginView').hidden = true;
     $('#studentView').hidden = true;
+    $('#adminView').hidden = true;
     $('#ownerView').hidden = false;
-    const roleLabel = state.user.role === 'admin' ? 'Admin Console' : 'Owner';
-    $('#ownerHeaderUser').textContent = `${state.user.display_name} (${roleLabel})`;
+    $('#ownerHeaderUser').textContent = `${state.user.display_name} (Owner)`;
     const dlUrl = state.token ? `/api/excel/download?token=${encodeURIComponent(state.token)}` : '/api/excel/download';
     $('#downloadExcelLink').href = dlUrl;
     $('#excelTabDownloadLink').href = dlUrl;
@@ -229,9 +236,67 @@ async function loadAuthorizedView() {
   } else {
     $('#loginView').hidden = true;
     $('#ownerView').hidden = true;
+    $('#adminView').hidden = true;
     $('#studentView').hidden = false;
     applyStudentPortal(data);
   }
+}
+
+function applyAdminDashboard(data) {
+  const { summary, hostels, activity_logs } = data;
+  $('#admTotalHostels').textContent = summary.total_hostels;
+  $('#admJoinedToday').textContent = summary.joined_today_count;
+  $('#admExistingHostels').textContent = summary.existing_hostels_count;
+  $('#admStudents').textContent = summary.total_students;
+  $('#admRoomsBeds').textContent = `${summary.total_rooms} rooms / ${summary.total_beds} beds`;
+  $('#admOps').textContent = summary.total_operations;
+  $('#admTx').textContent = `${summary.total_transactions} transactions`;
+
+  $('#adminHostelsTableBody').innerHTML = (hostels || []).length
+    ? hostels
+        .map(
+          (h) => `
+        <tr>
+          <td>
+            <strong>${escapeHtml(h.hostel_name)}</strong>
+            ${h.joined_today ? '<span class="pill pill-in" style="margin-left:0.35rem">JOINED TODAY</span>' : '<span class="pill pill-out" style="margin-left:0.35rem">EXISTING</span>'}
+          </td>
+          <td><code>${escapeHtml(h.hostel_code)}</code></td>
+          <td>
+            <div><strong>${escapeHtml(h.owner_name)}</strong> (${escapeHtml(h.owner_username)})</div>
+            <div class="student-sub">${escapeHtml(h.owner_phone)} &bull; ${escapeHtml(h.owner_email)}</div>
+          </td>
+          <td>${escapeHtml(h.created_at)}</td>
+          <td><span class="pill ${h.is_active ? 'pill-paid' : 'pill-pending'}">${h.is_active ? 'ACTIVE' : 'SUSPENDED'}</span></td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-admin-toggle-hostel="${h.id}" data-next-active="${!h.is_active}">
+                ${h.is_active ? 'Suspend' : 'Activate'}
+              </button>
+              <button type="button" class="btn btn-danger-outline btn-sm" data-admin-del-hostel="${h.id}">Remove</button>
+            </div>
+          </td>
+        </tr>
+      `
+        )
+        .join('')
+    : '<tr><td colspan="6" class="muted">No hostels registered yet.</td></tr>';
+
+  $('#adminOpsTableBody').innerHTML = (activity_logs || []).length
+    ? activity_logs
+        .map(
+          (op) => `
+        <tr>
+          <td>${escapeHtml(op.created_at)}</td>
+          <td>${escapeHtml(op.actor_name)} (${escapeHtml(op.actor_role)})</td>
+          <td>${escapeHtml(op.student_name || '-')}</td>
+          <td><strong>${escapeHtml(op.action)}</strong></td>
+          <td>${escapeHtml(op.details)}</td>
+        </tr>
+      `
+        )
+        .join('')
+    : '<tr><td colspan="5" class="muted">No operations recorded yet.</td></tr>';
 }
 
 async function handleLogout() {
@@ -249,6 +314,7 @@ async function handleLogout() {
 function applyOwnerDashboard(data) {
   state.dashboard = data;
   renderHeaderAndKpis();
+  renderAdminHostels();
   renderRooms();
   renderStudents();
   renderOwnerTransactions();
@@ -297,6 +363,81 @@ function renderHeaderAndKpis() {
   $('#approvalsBadge').textContent = summary.pending_login_count || 0;
   $('#txBadge').textContent = summary.pending_tx_count || 0;
   $('#activityBadge').textContent = (activity_logs || []).length;
+}
+
+function renderAdminHostels() {
+  const container = $('#adminHostelsContainer');
+  if (!container || !state.dashboard) return;
+  const { summary, owner_settings, activity_logs, transactions } = state.dashboard;
+  const recentOps = (activity_logs || []).slice(0, 8);
+
+  container.innerHTML = `
+    <div class="kpi-grid">
+      <article class="kpi-card">
+        <span class="kpi-label">Total Hostels</span>
+        <strong class="kpi-value">1</strong>
+        <span class="kpi-sub">Active Hostel</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Rooms &amp; Beds</span>
+        <strong class="kpi-value">${summary.total_rooms} Rooms</strong>
+        <span class="kpi-sub">${summary.occupied_beds} / ${summary.total_beds} beds occupied</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Students</span>
+        <strong class="kpi-value">${summary.total_students}</strong>
+        <span class="kpi-sub">${summary.in_hostel_count} In Hostel &bull; ${summary.not_in_hostel_count} Out</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Transactions &amp; Ops</span>
+        <strong class="kpi-value">${(transactions || []).length} Tx</strong>
+        <span class="kpi-sub">${(activity_logs || []).length} total operations logged</span>
+      </article>
+    </div>
+
+    <article class="card-panel">
+      <div class="panel-header-compact">
+        <div>
+          <h2>${escapeHtml(owner_settings.hostel_name)}</h2>
+          <p class="muted">Unique Hostel Code: <code>${escapeHtml(owner_settings.hostel_code)}</code> &bull; Owner: <strong>${escapeHtml(owner_settings.owner_name)}</strong> (${escapeHtml(owner_settings.owner_phone)} | ${escapeHtml(owner_settings.owner_email)})</p>
+        </div>
+        <span class="pill pill-paid">ACTIVE</span>
+      </div>
+      <div class="split-pills" style="margin-bottom:0.85rem">
+        <span class="pill pill-in">UPI: ${escapeHtml(owner_settings.upi_id)}</span>
+        <span class="pill pill-in">Bank: ${escapeHtml(owner_settings.bank_name)} (${escapeHtml(owner_settings.bank_account_number)})</span>
+        <span class="pill pill-paid">Paid: INR ${Number(summary.paid_amount).toLocaleString('en-IN')}</span>
+        <span class="pill pill-pending">Pending: INR ${Number(summary.pending_amount).toLocaleString('en-IN')}</span>
+      </div>
+      <h3 style="margin:0.5rem 0">Recent Operations in This Hostel</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Time</th><th>Actor</th><th>Student</th><th>Operation</th><th>Details</th></tr>
+          </thead>
+          <tbody>
+            ${
+              recentOps.length
+                ? recentOps
+                    .map(
+                      (op) => `
+                  <tr>
+                    <td>${escapeHtml(op.created_at)}</td>
+                    <td>${escapeHtml(op.actor_name)} (${escapeHtml(op.actor_role)})</td>
+                    <td>${escapeHtml(op.student_name || '-')}</td>
+                    <td><strong>${escapeHtml(op.action)}</strong></td>
+                    <td>${escapeHtml(op.details)}</td>
+                  </tr>
+                `
+                    )
+                    .join('')
+                : '<tr><td colspan="5" class="muted">No operations yet.</td></tr>'
+            }
+          </tbody>
+        </table>
+      </div>
+    </article>
+  `;
 }
 
 function renderRooms() {
@@ -1041,6 +1182,7 @@ function setupEventListeners() {
 
   $('#ownerLogoutBtn').addEventListener('click', handleLogout);
   $('#studentLogoutBtn').addEventListener('click', handleLogout);
+  $('#adminLogoutBtn').addEventListener('click', handleLogout);
 
   // Dashboard tabs
   $$('.tab-btn').forEach((btn) => {
@@ -1307,6 +1449,36 @@ function setupEventListeners() {
     const themeBtn = e.target.closest('[data-theme-choice]');
     if (themeBtn) {
       applyTheme(themeBtn.dataset.themeChoice);
+      return;
+    }
+
+    const admToggleBtn = e.target.closest('[data-admin-toggle-hostel]');
+    if (admToggleBtn) {
+      const hid = Number(admToggleBtn.dataset.adminToggleHostel);
+      const isActive = admToggleBtn.dataset.nextActive === 'true';
+      try {
+        const data = await apiFetch(`/api/admin/hostels/${hid}/toggle`, {
+          method: 'POST',
+          body: JSON.stringify({ is_active: isActive }),
+        });
+        applyAdminDashboard(data);
+        showToast(data.action_message);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+      return;
+    }
+
+    const admDelBtn = e.target.closest('[data-admin-del-hostel]');
+    if (admDelBtn) {
+      const hid = Number(admDelBtn.dataset.adminDelHostel);
+      try {
+        const data = await apiFetch(`/api/admin/hostels/${hid}`, { method: 'DELETE' });
+        applyAdminDashboard(data);
+        showToast(data.action_message);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
       return;
     }
 

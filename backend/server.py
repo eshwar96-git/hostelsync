@@ -104,9 +104,11 @@ def create_handler(service: HostelService):
             return sess
 
         def _scoped_state_for_session(self, sess: dict[str, Any], action_message: str | None = None) -> dict[str, Any]:
-            if sess["role"] in ("owner", "admin"):
+            if sess["role"] == "admin":
+                data = service.get_admin_dashboard()
+            elif sess["role"] == "owner":
                 data = service.get_dashboard()
-                data["role"] = sess["role"]
+                data["role"] = "owner"
             else:
                 data = service.get_student_portal(int(sess["student_id"]))
             if action_message:
@@ -285,6 +287,16 @@ def create_handler(service: HostelService):
                     )
                     return
 
+                m_admin_toggle = re.fullmatch(r"/api/admin/hostels/(\d+)/toggle", path)
+                if m_admin_toggle:
+                    sess = self._require_auth()
+                    if not sess or sess["role"] != "admin":
+                        if sess:
+                            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Admin permission required."})
+                        return
+                    self._send_json(HTTPStatus.OK, service.admin_toggle_hostel(int(m_admin_toggle.group(1)), bool(body.get("is_active", True))))
+                    return
+
                 if path == "/api/settings":
                     if not self._require_owner():
                         return
@@ -390,6 +402,15 @@ def create_handler(service: HostelService):
                     return
                 body = self._read_json_body()
 
+                m_admin_del = re.fullmatch(r"/api/admin/hostels/(\d+)", path)
+                if m_admin_del:
+                    if sess := self._require_auth():
+                        if sess["role"] != "admin":
+                            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Admin permission required."})
+                            return
+                        self._send_json(HTTPStatus.OK, service.admin_delete_hostel(int(m_admin_del.group(1))))
+                    return
+
                 m_room = re.fullmatch(r"/api/rooms/(\d+)", path)
                 if m_room:
                     self._send_json(HTTPStatus.OK, service.update_room(int(m_room.group(1)), body))
@@ -411,6 +432,15 @@ def create_handler(service: HostelService):
             path = parsed.path
             try:
                 if not self._require_owner():
+                    return
+
+                m_admin_del = re.fullmatch(r"/api/admin/hostels/(\d+)", path)
+                if m_admin_del:
+                    if sess := self._require_auth():
+                        if sess["role"] != "admin":
+                            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Admin permission required."})
+                            return
+                        self._send_json(HTTPStatus.OK, service.admin_delete_hostel(int(m_admin_del.group(1))))
                     return
 
                 m_room = re.fullmatch(r"/api/rooms/(\d+)", path)

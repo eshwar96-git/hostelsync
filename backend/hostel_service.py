@@ -203,6 +203,19 @@ class HostelService:
                     created_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS hostels (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    hostel_name TEXT NOT NULL,
+                    hostel_code TEXT NOT NULL UNIQUE,
+                    owner_name TEXT NOT NULL,
+                    owner_email TEXT NOT NULL DEFAULT '',
+                    owner_phone TEXT NOT NULL DEFAULT '',
+                    owner_username TEXT NOT NULL UNIQUE,
+                    owner_password_hash TEXT NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS sessions (
                     token TEXT PRIMARY KEY,
                     role TEXT NOT NULL,
@@ -321,6 +334,29 @@ class HostelService:
                     "UPDATE owner_settings SET admin_username = ?, admin_password_hash = ? WHERE id = 1",
                     (owner_row["admin_username"] or "admin", _hash_password("admin123")),
                 )
+
+            # Seed primary hostel into hostels table if empty
+            if conn.execute("SELECT COUNT(*) FROM hostels").fetchone()[0] == 0:
+                s_row = conn.execute("SELECT * FROM owner_settings WHERE id = 1").fetchone()
+                if s_row:
+                    conn.execute(
+                        """
+                        INSERT INTO hostels (
+                            hostel_name, hostel_code, owner_name, owner_email, owner_phone,
+                            owner_username, owner_password_hash, is_active, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                        """,
+                        (
+                            s_row["hostel_name"],
+                            s_row["hostel_code"],
+                            s_row["owner_name"],
+                            s_row["owner_email"],
+                            s_row["owner_phone"],
+                            s_row["owner_username"],
+                            s_row["owner_password_hash"],
+                            _now_iso(),
+                        ),
+                    )
 
             room_count = conn.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
             if room_count == 0:
@@ -465,7 +501,22 @@ class HostelService:
             raise ValueError("Hostel name, owner name, mobile number, and password are required.")
 
         pwd_hash = _hash_password(pwd)
+        now = _now_iso()
         with self._connect() as conn:
+            if conn.execute("SELECT id FROM hostels WHERE UPPER(hostel_code) = ?", (h_code,)).fetchone():
+                raise ValueError(f"Hostel code '{h_code}' is already in use. Please choose another.")
+            if conn.execute("SELECT id FROM hostels WHERE LOWER(owner_username) = LOWER(?)", (o_user,)).fetchone():
+                raise ValueError(f"Owner username '{o_user}' is already taken.")
+
+            conn.execute(
+                """
+                INSERT INTO hostels (
+                    hostel_name, hostel_code, owner_name, owner_email, owner_phone,
+                    owner_username, owner_password_hash, is_active, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                """,
+                (h_name, h_code, o_name, o_email, o_phone, o_user, pwd_hash, now),
+            )
             conn.execute(
                 """
                 UPDATE owner_settings
@@ -478,9 +529,9 @@ class HostelService:
             token = secrets.token_urlsafe(32)
             conn.execute(
                 "INSERT INTO sessions (token, role, student_id, username, created_at) VALUES (?, 'owner', NULL, ?, ?)",
-                (token, o_user, _now_iso()),
+                (token, o_user, now),
             )
-            self._log_activity(conn, "owner", o_name, "Owner Sign Up", f"Registered hostel '{h_name}' (Code: {h_code}) as {o_user}")
+            self._log_activity(conn, "owner", o_name, "New Hostel Joined", f"Registered hostel '{h_name}' (Code: {h_code}) as {o_user}")
         return {
             "status": "authenticated",
             "token": token,
@@ -1341,6 +1392,70 @@ class HostelService:
             "my_transactions": my_transactions,
             "my_mails": my_mails,
         }
+
+    def get_admin_dashboard(self) -> dict[str, Any]:
+        """Admin-only view: registered hostels (joined today vs existing), owners, students, and app operations."""
+        today = _today_iso()
+        with self._connect() as conn:
+            hostels_raw = [
+                dict(h)
+                for h in conn.execute("SELECT * FROM hostels ORDER BY id DESC").fetchall()
+            ]
+            for h in hostels_raw:
+                h.pop("owner_password_hash", None)
+                h["is_active"] = bool(h["is_active"])
+                h["joined_today"] = str(h["created_at"]).startswith(today)
+
+            total_rooms = conn.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
+            total_beds = conn.execute("SELECT COALESCE(SUM(total_beds), 0) FROM rooms").fetchone()[0]
+            total_students = conn.execute("SELECT COUNT(*) FROM students").fetchone()[0]
+            total_tx = conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+            activity_logs = [
+                dict(a) for a in conn.execute("SELECT * FROM activity_logs ORDER BY id DESC LIMIT 100").fetchall()
+            ]
+
+        joined_today_count = sum(1 for h in hostels_raw if h["joined_today"])
+        return {
+            "role": "admin",
+            "summary": {
+                "total_hostels": len(hostels_raw),
+                "joined_today_count": joined_today_count,
+                "existing_hostels_count": len(hostels_raw) - joined_today_count,
+                "total_rooms": total_rooms,
+                "total_beds": total_beds,
+                "total_students": total_students,
+                "total_transactions": total_tx,
+                "total_operations": len(activity_logs),
+            },
+            "hostels": hostels_raw,
+            "activity_logs": activity_logs,
+        }
+
+    def admin_toggle_hostel(self, hostel_id: int, is_active: bool) -> dict[str, Any]:
+        with self._connect() as conn:
+            h = conn.execute("SELECT hostel_name FROM hostels WHERE id = ?", (hostel_id,)).fetchone()
+            if not h:
+                raise ValueError("Hostel not found.")
+            conn.execute("UPDATE hostels SET is_active = ? WHERE id = ?", (1 if is_active else 0, hostel_id))
+            self._log_activity(
+                conn, "admin", "Application Admin",
+                "Hostel Activated" if is_active else "Hostel Suspended",
+                f"{h['hostel_name']} set to {'Active' if is_active else 'Suspended'}",
+            )
+        res = self.get_admin_dashboard()
+        res["action_message"] = f"{h['hostel_name']} is now {'Active' if is_active else 'Suspended'}."
+        return res
+
+    def admin_delete_hostel(self, hostel_id: int) -> dict[str, Any]:
+        with self._connect() as conn:
+            h = conn.execute("SELECT hostel_name FROM hostels WHERE id = ?", (hostel_id,)).fetchone()
+            if not h:
+                raise ValueError("Hostel not found.")
+            conn.execute("DELETE FROM hostels WHERE id = ?", (hostel_id,))
+            self._log_activity(conn, "admin", "Application Admin", "Hostel Removed", f"Removed hostel {h['hostel_name']}")
+        res = self.get_admin_dashboard()
+        res["action_message"] = f"Removed hostel {h['hostel_name']}."
+        return res
 
     def get_dashboard(self) -> dict[str, Any]:
         """Return complete dashboard state: KPIs, rooms with bed slots, students, owner settings, reminders."""

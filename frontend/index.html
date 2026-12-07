@@ -222,6 +222,7 @@
     </section>
 
     <nav class="tabs" aria-label="Dashboard Sections">
+      <button type="button" class="tab-btn" id="adminHostelsTabBtn" data-tab="admin-hostels" hidden>Hostels &amp; Operations</button>
       <button type="button" class="tab-btn is-active" data-tab="rooms">Rooms &amp; Beds</button>
       <button type="button" class="tab-btn" data-tab="students">Students &amp; Payments</button>
       <button type="button" class="tab-btn" data-tab="transactions">
@@ -240,6 +241,17 @@
     </nav>
 
     <main>
+      <!-- TAB 0 (ADMIN ONLY): HOSTELS & OPERATIONS -->
+      <section class="tab-panel" id="panel-admin-hostels" aria-label="Admin Hostels and Operations" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Registered Hostels &amp; Live Operations</h2>
+            <p>Overview of all hostels, their owner details, unique hostel codes, and live operations.</p>
+          </div>
+        </div>
+        <div id="adminHostelsContainer" class="stack-form"></div>
+      </section>
+
       <!-- TAB 1: ROOMS & BEDS -->
       <section class="tab-panel is-active" id="panel-rooms" aria-label="Rooms and Beds">
         <div class="panel-header">
@@ -488,6 +500,88 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- ADMIN-ONLY VIEW (Web Application Owner: Hostels Joined Today, Existing Hostels, App Operations) -->
+  <div id="adminView" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">AD</div>
+        <div>
+          <h1>HostelSync &mdash; Web Application Admin</h1>
+          <p class="subtitle">Application Owner Console (Hostels Joined Today, Existing Hostels &amp; Operations)</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="theme-switcher" role="group" aria-label="Color Theme">
+          <button type="button" class="theme-btn" data-theme-choice="system">Default</button>
+          <button type="button" class="theme-btn" data-theme-choice="light">Light</button>
+          <button type="button" class="theme-btn" data-theme-choice="dark">Dark</button>
+        </div>
+        <button type="button" class="btn btn-danger-outline" id="adminLogoutBtn">Sign Out</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid" aria-label="Application Metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Total Hostels</span>
+        <strong class="kpi-value" id="admTotalHostels">0</strong>
+        <span class="kpi-sub">Registered on platform</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Joined Today</span>
+        <strong class="kpi-value" id="admJoinedToday">0</strong>
+        <span class="kpi-sub">New hostels today</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Existing Hostels</span>
+        <strong class="kpi-value" id="admExistingHostels">0</strong>
+        <span class="kpi-sub">Previously registered</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Students &amp; Beds</span>
+        <strong class="kpi-value" id="admStudents">0</strong>
+        <span class="kpi-sub" id="admRoomsBeds">0 rooms / 0 beds</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">App Operations</span>
+        <strong class="kpi-value" id="admOps">0</strong>
+        <span class="kpi-sub" id="admTx">0 transactions</span>
+      </article>
+    </section>
+
+    <section class="card-panel" style="margin-bottom:1.25rem">
+      <h2>Registered Hostels (New Today &amp; Existing)</h2>
+      <p class="muted">Every hostel owner who signs up appears here with their unique Hostel Code and status.</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Hostel Name</th>
+              <th>Unique Code</th>
+              <th>Owner Details</th>
+              <th>Joined</th>
+              <th>Status</th>
+              <th>Admin Actions</th>
+            </tr>
+          </thead>
+          <tbody id="adminHostelsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card-panel">
+      <h2>Global Application Operations</h2>
+      <p class="muted">Live activity across hostel owners and students.</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Time</th><th>Actor</th><th>Student</th><th>Operation</th><th>Details</th></tr>
+          </thead>
+          <tbody id="adminOpsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
   </div>
 
   <!-- STUDENT PORTAL VIEW (Only: Room Number, Is In Hostel, Next Due Date, Paid Amount, Sign Out) -->
