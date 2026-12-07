@@ -156,6 +156,7 @@
         </div>
         <button type="button" class="btn btn-secondary" id="openAddRoomBtn">+ Add Room (6 Beds)</button>
         <button type="button" class="btn btn-primary" id="openAddStudentBtn">+ Add Student</button>
+        <button type="button" class="btn btn-secondary" id="openBulkImportBtn">Bulk Import (CSV/Excel)</button>
         <button type="button" class="btn btn-warning" id="processAllBtn">Check Pending &amp; Remind Owner</button>
         <a href="/api/excel/download" class="btn btn-success" id="downloadExcelLink">Download Excel (.xlsx)</a>
         <button type="button" class="btn btn-secondary" id="ownerLogoutBtn">Sign Out</button>
@@ -893,6 +894,33 @@
         <button type="submit" class="btn btn-success">Accept Login &amp; Add Student</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- MODAL 6: BULK STUDENT IMPORT -->
+  <dialog id="bulkImportDialog" closedby="any" aria-labelledby="bulkImportTitle">
+    <div class="dialog-header">
+      <h1 id="bulkImportTitle">Bulk Student Import (CSV / Excel)</h1>
+      <button type="button" class="icon-close" data-close-dialog="bulkImportDialog" aria-label="Close dialog">&times;</button>
+    </div>
+    <div class="stack-form">
+      <div class="row-actions" style="justify-content:space-between;align-items:center">
+        <span class="muted">Download the Excel template, fill in student records, then upload to preview.</span>
+        <a href="/api/students/import/template" class="btn btn-secondary btn-sm" id="downloadImportTemplateLink">Download Template (.xlsx)</a>
+      </div>
+      <div class="field">
+        <label for="bulkImportFile">Select CSV or Excel (.xlsx) File</label>
+        <input type="file" id="bulkImportFile" accept=".csv,.xlsx">
+      </div>
+      <div id="bulkPreviewSummary" class="split-pills" hidden></div>
+      <div id="bulkPreviewWrap" class="table-wrap" style="max-height:220px;overflow:auto" hidden>
+        <table class="data-table" id="bulkPreviewTable"></table>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-close-dialog="bulkImportDialog">Close</button>
+        <button type="button" class="btn btn-warning btn-sm" id="downloadImportErrorsBtn" hidden>Download Error Report (.csv)</button>
+        <button type="button" class="btn btn-success" id="confirmBulkImportBtn" hidden>Confirm Import</button>
+      </div>
+    </div>
   </dialog>
 
   <div id="toastBanner" class="toast" role="status" aria-live="polite" hidden></div>

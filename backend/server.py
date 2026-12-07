@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 
 from backend.hostel_service import HostelService
 from backend.qr_svg import generate_qr_svg
+from backend.saas_modules import build_error_report_csv, build_import_template_xlsx
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -120,6 +121,30 @@ def create_handler(service: HostelService):
             path = parsed.path
 
             try:
+                if path == "/health":
+                    self._send_json(HTTPStatus.OK, {"status": "ok", "service": "hostelsync"})
+                    return
+
+                if path == "/api/students/import/template":
+                    if not self._require_owner():
+                        return
+                    xlsx_bytes = build_import_template_xlsx()
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    self.send_header("Content-Disposition", 'attachment; filename="hostelsync_import_template.xlsx"')
+                    self.send_header("Content-Length", str(len(xlsx_bytes)))
+                    self.end_headers()
+                    self.wfile.write(xlsx_bytes)
+                    return
+
+                if path == "/api/rooms/history":
+                    if not self._require_owner():
+                        return
+                    qs = parse_qs(parsed.query)
+                    rid = int(qs["room_id"][0]) if "room_id" in qs and qs["room_id"] else None
+                    self._send_json(HTTPStatus.OK, {"history": service.get_room_history(rid)})
+                    return
+
                 if path == "/api/auth/demo-accounts":
                     self._send_json(HTTPStatus.OK, service.get_demo_accounts())
                     return
@@ -151,6 +176,19 @@ def create_handler(service: HostelService):
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
                     self.wfile.write(svg_bytes)
+                    return
+
+                m_receipt = re.fullmatch(r"/api/transactions/(\d+)/receipt", path)
+                if m_receipt:
+                    sess = self._require_auth()
+                    if not sess:
+                        return
+                    html_bytes = service.get_receipt_html(int(m_receipt.group(1))).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(html_bytes)))
+                    self.end_headers()
+                    self.wfile.write(html_bytes)
                     return
 
                 if path == "/api/excel/preview":
@@ -228,6 +266,57 @@ def create_handler(service: HostelService):
                     self._send_json(HTTPStatus.OK, {"ok": True}, extra_headers={"Set-Cookie": clear_cookie})
                     return
 
+                if path == "/api/students/import/preview":
+                    if not self._require_owner():
+                        return
+                    self._send_json(
+                        HTTPStatus.OK,
+                        service.preview_bulk_import(
+                            str(body.get("file_name", "")),
+                            str(body.get("content_b64", "")),
+                        ),
+                    )
+                    return
+
+                if path == "/api/students/import/confirm":
+                    if not self._require_owner():
+                        return
+                    self._send_json(
+                        HTTPStatus.CREATED,
+                        service.confirm_bulk_import(
+                            list(body.get("valid_rows", [])),
+                            str(body.get("file_name", "bulk_import")),
+                        ),
+                    )
+                    return
+
+                if path == "/api/students/import/error-report":
+                    if not self._require_owner():
+                        return
+                    csv_bytes = build_error_report_csv(list(body.get("error_rows", [])))
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "text/csv; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="import_error_report.csv"')
+                    self.send_header("Content-Length", str(len(csv_bytes)))
+                    self.end_headers()
+                    self.wfile.write(csv_bytes)
+                    return
+
+                m_transfer = re.fullmatch(r"/api/students/(\d+)/transfer", path)
+                if m_transfer:
+                    if not self._require_owner():
+                        return
+                    self._send_json(
+                        HTTPStatus.OK,
+                        service.transfer_student_bed(
+                            int(m_transfer.group(1)),
+                            int(body["room_id"]),
+                            str(body.get("bed_label", "")),
+                            str(body.get("reason", "Bed Transfer")),
+                        ),
+                    )
+                    return
+
                 if path == "/api/rooms":
                     if not self._require_owner():
                         return
@@ -295,6 +384,67 @@ def create_handler(service: HostelService):
                             self._send_json(HTTPStatus.FORBIDDEN, {"error": "Admin permission required."})
                         return
                     self._send_json(HTTPStatus.OK, service.admin_toggle_hostel(int(m_admin_toggle.group(1)), bool(body.get("is_active", True))))
+                    return
+
+                if path == "/api/expenses":
+                    if not self._require_owner():
+                        return
+                    self._send_json(HTTPStatus.CREATED, service.add_expense(str(body.get("category", "Other")), float(body.get("amount", 0)), str(body.get("description", "")), str(body.get("expense_date", ""))))
+                    return
+
+                if path == "/api/leaves":
+                    sess = self._require_auth()
+                    if not sess:
+                        return
+                    sid = int(sess["student_id"]) if sess["role"] == "student" else int(body["student_id"])
+                    self._send_json(HTTPStatus.CREATED, service.submit_leave(sid, str(body.get("reason", "")), str(body.get("from_date", "")), str(body.get("expected_return_date", ""))))
+                    return
+
+                m_leave = re.fullmatch(r"/api/leaves/(\d+)/decide", path)
+                if m_leave:
+                    if not self._require_owner():
+                        return
+                    self._send_json(HTTPStatus.OK, service.decide_leave(int(m_leave.group(1)), bool(body.get("approved", True))))
+                    return
+
+                if path == "/api/complaints":
+                    sess = self._require_auth()
+                    if not sess:
+                        return
+                    sid = int(sess["student_id"]) if sess["role"] == "student" else int(body["student_id"])
+                    self._send_json(HTTPStatus.CREATED, service.submit_complaint(sid, str(body.get("category", "Other")), str(body.get("description", ""))))
+                    return
+
+                m_comp = re.fullmatch(r"/api/complaints/(\d+)/update", path)
+                if m_comp:
+                    if not self._require_owner():
+                        return
+                    self._send_json(HTTPStatus.OK, service.update_complaint(int(m_comp.group(1)), str(body.get("status", "resolved")), str(body.get("assigned_staff", "")), str(body.get("resolution_note", ""))))
+                    return
+
+                if path == "/api/visitors":
+                    if not self._require_owner():
+                        return
+                    self._send_json(HTTPStatus.CREATED, service.add_visitor(str(body.get("visitor_name", "")), str(body.get("visitor_phone", "")), int(body["student_id"]), str(body.get("purpose", ""))))
+                    return
+
+                m_vis = re.fullmatch(r"/api/visitors/(\d+)/exit", path)
+                if m_vis:
+                    if not self._require_owner():
+                        return
+                    self._send_json(HTTPStatus.OK, service.mark_visitor_exit(int(m_vis.group(1))))
+                    return
+
+                if path == "/api/mess":
+                    if not self._require_owner():
+                        return
+                    self._send_json(HTTPStatus.OK, service.update_mess_menu(str(body.get("day_of_week", "Monday")), str(body.get("breakfast", "")), str(body.get("lunch", "")), str(body.get("dinner", ""))))
+                    return
+
+                if path == "/api/subscription":
+                    if not self._require_owner():
+                        return
+                    self._send_json(HTTPStatus.OK, service.update_subscription(str(body.get("plan", "Basic")), str(body.get("billing_cycle", "monthly"))))
                     return
 
                 if path == "/api/settings":

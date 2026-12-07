@@ -232,6 +232,8 @@ async function loadAuthorizedView() {
     const dlUrl = state.token ? `/api/excel/download?token=${encodeURIComponent(state.token)}` : '/api/excel/download';
     $('#downloadExcelLink').href = dlUrl;
     $('#excelTabDownloadLink').href = dlUrl;
+    const tplUrl = state.token ? `/api/students/import/template?token=${encodeURIComponent(state.token)}` : '/api/students/import/template';
+    if ($('#downloadImportTemplateLink')) $('#downloadImportTemplateLink').href = tplUrl;
     applyOwnerDashboard(data);
   } else {
     $('#loginView').hidden = true;
@@ -1217,6 +1219,93 @@ function setupEventListeners() {
 
   $('#openAddRoomBtn').addEventListener('click', () => openRoomModal());
   $('#openAddStudentBtn').addEventListener('click', () => openStudentModal());
+  $('#openBulkImportBtn')?.addEventListener('click', () => {
+    $('#bulkImportFile').value = '';
+    $('#bulkPreviewSummary').hidden = true;
+    $('#bulkPreviewWrap').hidden = true;
+    $('#confirmBulkImportBtn').hidden = true;
+    $('#downloadImportErrorsBtn').hidden = true;
+    state.bulkPreview = null;
+    $('#bulkImportDialog').showModal();
+  });
+
+  $('#bulkImportFile')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const content_b64 = btoa(bin);
+    try {
+      const prev = await apiFetch('/api/students/import/preview', {
+        method: 'POST',
+        body: JSON.stringify({ file_name: file.name, content_b64 }),
+      });
+      state.bulkPreview = prev;
+      $('#bulkPreviewSummary').hidden = false;
+      $('#bulkPreviewSummary').innerHTML = `
+        <span class="pill pill-in">Total: ${prev.total_rows}</span>
+        <span class="pill pill-paid">Valid: ${prev.valid_rows.length}</span>
+        <span class="pill pill-out">Duplicates: ${prev.duplicate_rows.length}</span>
+        <span class="pill pill-pending">Errors: ${prev.error_rows.length}</span>
+      `;
+      const allPreview = [
+        ...prev.valid_rows.map((r) => ({ ...r, _status: 'VALID', _reason: `${r.room_number} ${r.bed_label}` })),
+        ...prev.duplicate_rows.map((r) => ({ ...r, _status: 'DUPLICATE', _reason: r.reason })),
+        ...prev.error_rows.map((r) => ({ ...r, _status: 'ERROR', _reason: r.reason })),
+      ];
+      $('#bulkPreviewTable').innerHTML = `
+        <thead><tr><th>Row</th><th>Name</th><th>Phone</th><th>Status</th><th>Details</th></tr></thead>
+        <tbody>${allPreview
+          .slice(0, 50)
+          .map(
+            (r) => `<tr><td>${r.row_number}</td><td>${escapeHtml(r.full_name)}</td><td>${escapeHtml(r.phone)}</td><td><strong>${r._status}</strong></td><td>${escapeHtml(r._reason)}</td></tr>`
+          )
+          .join('')}</tbody>
+      `;
+      $('#bulkPreviewWrap').hidden = false;
+      $('#confirmBulkImportBtn').hidden = prev.valid_rows.length === 0;
+      $('#downloadImportErrorsBtn').hidden = prev.error_rows.length + prev.duplicate_rows.length === 0;
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  $('#confirmBulkImportBtn')?.addEventListener('click', async () => {
+    if (!state.bulkPreview?.valid_rows?.length) return;
+    try {
+      const data = await apiFetch('/api/students/import/confirm', {
+        method: 'POST',
+        body: JSON.stringify({
+          file_name: state.bulkPreview.file_name,
+          valid_rows: state.bulkPreview.valid_rows,
+        }),
+      });
+      $('#bulkImportDialog').close('imported');
+      applyOwnerDashboard(data);
+      showToast(data.action_message);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  $('#downloadImportErrorsBtn')?.addEventListener('click', async () => {
+    if (!state.bulkPreview) return;
+    const allErrs = [...state.bulkPreview.error_rows, ...state.bulkPreview.duplicate_rows];
+    const res = await fetch('/api/students/import/error-report', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ error_rows: allErrs }),
+    });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'import_error_report.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
 
   $('#studentRoom').addEventListener('change', () => {
     const editingId = $('#editStudentId').value ? Number($('#editStudentId').value) : null;

@@ -23,8 +23,8 @@ from openpyxl.utils import get_column_letter
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
-DB_PATH = DATA_DIR / "hostel.db"
+DATA_DIR = Path(os.environ.get("HOSTELSYNC_DATA_DIR", str(BASE_DIR / "data")))
+DB_PATH = Path(os.environ.get("HOSTELSYNC_DB_PATH", str(DATA_DIR / "hostel.db")))
 EXCEL_PATH = DATA_DIR / "hostel_payments.xlsx"
 REMINDER_LOG_PATH = DATA_DIR / "owner_reminders_log.json"
 
@@ -254,6 +254,99 @@ class HostelService:
                     delivery_status TEXT NOT NULL DEFAULT 'Sent (Demo)',
                     sent_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS room_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    hostel_id INTEGER NOT NULL DEFAULT 1,
+                    student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
+                    student_name TEXT NOT NULL,
+                    from_room TEXT NOT NULL DEFAULT '',
+                    from_bed TEXT NOT NULL DEFAULT '',
+                    to_room TEXT NOT NULL DEFAULT '',
+                    to_bed TEXT NOT NULL DEFAULT '',
+                    reason TEXT NOT NULL DEFAULT 'Assigned',
+                    changed_by TEXT NOT NULL DEFAULT 'Owner',
+                    changed_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS import_batches (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    hostel_id INTEGER NOT NULL DEFAULT 1,
+                    file_name TEXT NOT NULL,
+                    total_rows INTEGER NOT NULL DEFAULT 0,
+                    imported_count INTEGER NOT NULL DEFAULT 0,
+                    failed_count INTEGER NOT NULL DEFAULT 0,
+                    skipped_count INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS expenses (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    hostel_id INTEGER NOT NULL DEFAULT 1,
+                    category TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    expense_date TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS leave_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
+                    student_name TEXT NOT NULL,
+                    room_number TEXT NOT NULL DEFAULT '',
+                    reason TEXT NOT NULL,
+                    from_date TEXT NOT NULL,
+                    expected_return_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    parent_notified INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS complaints (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
+                    student_name TEXT NOT NULL,
+                    room_number TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    assigned_staff TEXT NOT NULL DEFAULT '',
+                    resolution_note TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS visitors (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    visitor_name TEXT NOT NULL,
+                    visitor_phone TEXT NOT NULL,
+                    student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
+                    student_name TEXT NOT NULL,
+                    purpose TEXT NOT NULL DEFAULT '',
+                    entry_time TEXT NOT NULL,
+                    exit_time TEXT DEFAULT NULL,
+                    status TEXT NOT NULL DEFAULT 'approved',
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS mess_menus (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    day_of_week TEXT NOT NULL UNIQUE,
+                    breakfast TEXT NOT NULL,
+                    lunch TEXT NOT NULL,
+                    dinner TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS subscriptions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    hostel_id INTEGER NOT NULL DEFAULT 1,
+                    plan TEXT NOT NULL DEFAULT 'Free',
+                    billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+                    amount REAL NOT NULL DEFAULT 0.0,
+                    status TEXT NOT NULL DEFAULT 'active',
+                    expires_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
             # Safe schema migrations if an older hostel.db already existed
@@ -279,12 +372,36 @@ class HostelService:
                     conn.execute(f"ALTER TABLE owner_settings ADD COLUMN {col_name} {col_def}")
 
             student_cols = {r["name"] for r in conn.execute("PRAGMA table_info(students)").fetchall()}
-            if "username" not in student_cols:
-                conn.execute("ALTER TABLE students ADD COLUMN username TEXT NOT NULL DEFAULT ''")
-            if "password_hash" not in student_cols:
-                conn.execute("ALTER TABLE students ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''")
-            if "login_approved" not in student_cols:
-                conn.execute("ALTER TABLE students ADD COLUMN login_approved INTEGER NOT NULL DEFAULT 1")
+            for col_name, col_def in [
+                ("username", "TEXT NOT NULL DEFAULT ''"),
+                ("password_hash", "TEXT NOT NULL DEFAULT ''"),
+                ("login_approved", "INTEGER NOT NULL DEFAULT 1"),
+                ("hostel_id", "INTEGER NOT NULL DEFAULT 1"),
+                ("student_code", "TEXT NOT NULL DEFAULT ''"),
+                ("photo_url", "TEXT NOT NULL DEFAULT ''"),
+                ("parent_name", "TEXT NOT NULL DEFAULT ''"),
+                ("parent_phone", "TEXT NOT NULL DEFAULT ''"),
+                ("emergency_contact", "TEXT NOT NULL DEFAULT ''"),
+                ("college_name", "TEXT NOT NULL DEFAULT ''"),
+                ("academic_year", "TEXT NOT NULL DEFAULT ''"),
+                ("permanent_address", "TEXT NOT NULL DEFAULT ''"),
+                ("joining_date", "TEXT NOT NULL DEFAULT ''"),
+                ("security_deposit", "REAL NOT NULL DEFAULT 0.0"),
+                ("previous_balance", "REAL NOT NULL DEFAULT 0.0"),
+                ("is_active", "INTEGER NOT NULL DEFAULT 1"),
+            ]:
+                if col_name not in student_cols:
+                    conn.execute(f"ALTER TABLE students ADD COLUMN {col_name} {col_def}")
+
+            room_cols = {r["name"] for r in conn.execute("PRAGMA table_info(rooms)").fetchall()}
+            if "hostel_id" not in room_cols:
+                conn.execute("ALTER TABLE rooms ADD COLUMN hostel_id INTEGER NOT NULL DEFAULT 1")
+
+            # Backfill unique student_code for any student missing one
+            for s_row in conn.execute("SELECT id, joining_date, created_at FROM students WHERE student_code = ''").fetchall():
+                code = f"STU-{s_row['id']:04d}"
+                j_date = s_row["joining_date"] or str(s_row["created_at"])[:10]
+                conn.execute("UPDATE students SET student_code = ?, joining_date = ? WHERE id = ?", (code, j_date, s_row["id"]))
 
             req_cols = {r["name"] for r in conn.execute("PRAGMA table_info(login_requests)").fetchall()}
             if "course_or_work" not in req_cols:
@@ -333,6 +450,26 @@ class HostelService:
                 conn.execute(
                     "UPDATE owner_settings SET admin_username = ?, admin_password_hash = ? WHERE id = 1",
                     (owner_row["admin_username"] or "admin", _hash_password("admin123")),
+                )
+
+            if conn.execute("SELECT COUNT(*) FROM mess_menus").fetchone()[0] == 0:
+                conn.executemany(
+                    "INSERT INTO mess_menus (day_of_week, breakfast, lunch, dinner) VALUES (?, ?, ?, ?)",
+                    [
+                        ("Monday", "Idli, Sambar & Chutney", "Rice, Dal, Sabzi & Curd", "Chapati, Paneer Curry & Rice"),
+                        ("Tuesday", "Poha & Tea", "Rajma Chawal & Salad", "Roti, Mixed Veg & Dal"),
+                        ("Wednesday", "Aloo Paratha & Curd", "Veg Pulao & Raita", "Chapati, Chole & Rice"),
+                        ("Thursday", "Upma & Banana", "Sambar Rice & Papad", "Roti, Aloo Gobi & Dal"),
+                        ("Friday", "Masala Dosa", "Kadhi Chawal & Salad", "Fried Rice & Manchurian"),
+                        ("Saturday", "Poori Bhaji", "Khichdi & Curd", "Chapati, Dal Makhani & Rice"),
+                        ("Sunday", "Chole Bhature", "Special Veg Biryani & Raita", "Roti, Matar Paneer & Sweet"),
+                    ],
+                )
+
+            if conn.execute("SELECT COUNT(*) FROM subscriptions").fetchone()[0] == 0:
+                conn.execute(
+                    "INSERT INTO subscriptions (hostel_id, plan, billing_cycle, amount, status, expires_at, created_at) VALUES (1, 'Free', 'monthly', 0.0, 'active', ?, ?)",
+                    (_add_one_month(_today_iso()), _now_iso()),
                 )
 
             # Seed primary hostel into hostels table if empty
@@ -1457,6 +1594,409 @@ class HostelService:
         res["action_message"] = f"Removed hostel {h['hostel_name']}."
         return res
 
+    def get_room_history(self, room_id: int | None = None) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            if room_id is not None:
+                room = conn.execute("SELECT room_number FROM rooms WHERE id = ?", (room_id,)).fetchone()
+                if not room:
+                    return []
+                rnum = room["room_number"]
+                rows = conn.execute(
+                    "SELECT * FROM room_history WHERE from_room = ? OR to_room = ? ORDER BY id DESC LIMIT 100",
+                    (rnum, rnum),
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM room_history ORDER BY id DESC LIMIT 100").fetchall()
+            return [dict(r) for r in rows]
+
+    def transfer_student_bed(
+        self,
+        student_id: int,
+        new_room_id: int,
+        new_bed_label: str = "",
+        reason: str = "Bed Transfer",
+    ) -> dict[str, Any]:
+        """Transfer an existing student to a new room/bed and record room occupancy history."""
+        now = _now_iso()
+        with self._connect() as conn:
+            st = conn.execute(
+                """
+                SELECT s.*, COALESCE(r.room_number, 'Unassigned') AS old_room_number
+                FROM students s
+                LEFT JOIN rooms r ON r.id = s.room_id
+                WHERE s.id = ?
+                """,
+                (student_id,),
+            ).fetchone()
+            if not st:
+                raise ValueError("Student not found.")
+
+            chosen_bed = self._find_available_bed(conn, int(new_room_id), new_bed_label, exclude_student_id=student_id)
+            new_room = conn.execute("SELECT room_number FROM rooms WHERE id = ?", (int(new_room_id),)).fetchone()
+            conn.execute(
+                "UPDATE students SET room_id = ?, bed_label = ? WHERE id = ?",
+                (int(new_room_id), chosen_bed, student_id),
+            )
+            conn.execute(
+                """
+                INSERT INTO room_history (
+                    hostel_id, student_id, student_name, from_room, from_bed, to_room, to_bed, reason, changed_by, changed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Owner', ?)
+                """,
+                (
+                    st["hostel_id"],
+                    student_id,
+                    st["full_name"],
+                    st["old_room_number"],
+                    st["bed_label"],
+                    new_room["room_number"],
+                    chosen_bed,
+                    reason.strip() or "Bed Transfer",
+                    now,
+                ),
+            )
+            self._log_activity(
+                conn,
+                "owner",
+                "Owner",
+                "Bed Transfer",
+                f"Transferred {st['full_name']} from Room {st['old_room_number']} {st['bed_label']} to Room {new_room['room_number']} {chosen_bed}",
+                student_id=student_id,
+                student_name=st["full_name"],
+            )
+        self.sync_excel()
+        result = self.get_dashboard()
+        result["action_message"] = f"Transferred {st['full_name']} to Room {new_room['room_number']} ({chosen_bed})."
+        return result
+
+    def preview_bulk_import(self, file_name: str, content_b64: str) -> dict[str, Any]:
+        """Parse CSV/XLSX and validate rows against existing students, rooms, and beds."""
+        from backend.saas_modules import parse_import_file
+
+        raw_rows = parse_import_file(file_name, content_b64)
+        valid_rows: list[dict[str, Any]] = []
+        error_rows: list[dict[str, Any]] = []
+        duplicate_rows: list[dict[str, Any]] = []
+
+        with self._connect() as conn:
+            existing_phones = {
+                _normalize_phone(r["phone"]): r["full_name"]
+                for r in conn.execute("SELECT phone, full_name FROM students").fetchall()
+                if _normalize_phone(r["phone"])
+            }
+            rooms = {
+                str(r["room_number"]).strip(): dict(r)
+                for r in conn.execute("SELECT * FROM rooms").fetchall()
+            }
+            taken_beds: dict[int, set[str]] = {}
+            for st in conn.execute("SELECT room_id, bed_label FROM students WHERE room_id IS NOT NULL").fetchall():
+                taken_beds.setdefault(st["room_id"], set()).add(st["bed_label"])
+
+        seen_phones_in_batch: set[str] = set()
+        for row in raw_rows:
+            rnum = row.get("_row_num", 0)
+            name = (row.get("full_name") or "").strip()
+            phone = (row.get("phone") or "").strip()
+            norm = _norm_phone(phone) if "_norm_phone" in globals() else _normalize_phone(phone)
+            room_no = (row.get("room_number") or "").strip()
+            bed_lbl = (row.get("bed_label") or "").strip()
+
+            if not name:
+                error_rows.append({"row_number": rnum, "full_name": name, "phone": phone, "room_number": room_no, "bed_label": bed_lbl, "status": "failed", "reason": "Missing student full_name"})
+                continue
+            if len(norm) < 6:
+                error_rows.append({"row_number": rnum, "full_name": name, "phone": phone, "room_number": room_no, "bed_label": bed_lbl, "status": "failed", "reason": "Invalid or missing phone number"})
+                continue
+            if norm in existing_phones:
+                duplicate_rows.append({"row_number": rnum, "full_name": name, "phone": phone, "room_number": room_no, "bed_label": bed_lbl, "status": "skipped_duplicate", "reason": f"Phone already registered to {existing_phones[norm]}"})
+                continue
+            if norm in seen_phones_in_batch:
+                duplicate_rows.append({"row_number": rnum, "full_name": name, "phone": phone, "room_number": room_no, "bed_label": bed_lbl, "status": "skipped_duplicate", "reason": "Duplicate phone within upload file"})
+                continue
+
+            room_obj = rooms.get(room_no)
+            if not room_obj:
+                error_rows.append({"row_number": rnum, "full_name": name, "phone": phone, "room_number": room_no, "bed_label": bed_lbl, "status": "failed", "reason": f"Room '{room_no}' does not exist"})
+                continue
+
+            room_taken = taken_beds.setdefault(room_obj["id"], set())
+            if bed_lbl:
+                valid_beds = {f"Bed {i}" for i in range(1, room_obj["total_beds"] + 1)}
+                if bed_lbl not in valid_beds:
+                    error_rows.append({"row_number": rnum, "full_name": name, "phone": phone, "room_number": room_no, "bed_label": bed_lbl, "status": "failed", "reason": f"Invalid bed '{bed_lbl}' for Room {room_no}"})
+                    continue
+                if bed_lbl in room_taken:
+                    error_rows.append({"row_number": rnum, "full_name": name, "phone": phone, "room_number": room_no, "bed_label": bed_lbl, "status": "failed", "reason": f"{bed_lbl} in Room {room_no} is already occupied"})
+                    continue
+            else:
+                bed_lbl = next((f"Bed {i}" for i in range(1, room_obj["total_beds"] + 1) if f"Bed {i}" not in room_taken), "")
+                if not bed_lbl:
+                    error_rows.append({"row_number": rnum, "full_name": name, "phone": phone, "room_number": room_no, "bed_label": "", "status": "failed", "reason": f"No available beds in Room {room_no}"})
+                    continue
+
+            seen_phones_in_batch.add(norm)
+            room_taken.add(bed_lbl)
+            valid_rows.append({
+                "row_number": rnum,
+                "full_name": name,
+                "phone": phone,
+                "email": (row.get("email") or "").strip(),
+                "room_id": room_obj["id"],
+                "room_number": room_no,
+                "bed_label": bed_lbl,
+                "course_or_work": (row.get("course_or_work") or "").strip(),
+                "college_name": (row.get("college_name") or "").strip(),
+                "academic_year": (row.get("academic_year") or "").strip(),
+                "parent_name": (row.get("parent_name") or "").strip(),
+                "parent_phone": (row.get("parent_phone") or "").strip(),
+                "emergency_contact": (row.get("emergency_contact") or "").strip(),
+                "permanent_address": (row.get("permanent_address") or "").strip(),
+                "fee_amount": float(row.get("fee_amount") or room_obj["monthly_rent"]),
+                "security_deposit": float(row.get("security_deposit") or 0),
+                "previous_balance": float(row.get("previous_balance") or 0),
+                "in_hostel": str(row.get("in_hostel", "yes")).lower() in ("1", "true", "yes", "y"),
+                "payment_done": str(row.get("payment_done", "no")).lower() in ("1", "true", "yes", "y", "paid"),
+            })
+
+        return {
+            "file_name": file_name,
+            "total_rows": len(raw_rows),
+            "valid_rows": valid_rows,
+            "error_rows": error_rows,
+            "duplicate_rows": duplicate_rows,
+        }
+
+    def confirm_bulk_import(self, valid_rows: list[dict[str, Any]], file_name: str = "bulk_import") -> dict[str, Any]:
+        """Atomically import validated student rows in a single DB transaction."""
+        now = _now_iso()
+        today = _today_iso()
+        default_pwd_hash = _hash_password("student123")
+        imported = 0
+
+        with self._connect() as conn:
+            for item in valid_rows:
+                uname = self._resolve_unique_username(conn, "", item["full_name"])
+                pay_done = 1 if item.get("payment_done") else 0
+                in_h = 1 if item.get("in_hostel", True) else 0
+                cur = conn.execute(
+                    """
+                    INSERT INTO students (
+                        full_name, username, password_hash, phone, email, course_or_work,
+                        room_id, bed_label, in_hostel, hostel_status_note, fee_amount,
+                        payment_done, payment_date, payment_method, due_date, excel_synced_at,
+                        login_approved, parent_name, parent_phone, emergency_contact,
+                        college_name, academic_year, permanent_address, joining_date,
+                        security_deposit, previous_balance, is_active, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (
+                        item["full_name"],
+                        uname,
+                        default_pwd_hash,
+                        item["phone"],
+                        item.get("email", ""),
+                        item.get("course_or_work", ""),
+                        int(item["room_id"]),
+                        item["bed_label"],
+                        in_h,
+                        "Present in Hostel" if in_h else "Not in Hostel",
+                        float(item.get("fee_amount", 5000)),
+                        pay_done,
+                        today if pay_done else None,
+                        "UPI" if pay_done else "",
+                        today,
+                        now if pay_done else None,
+                        item.get("parent_name", ""),
+                        item.get("parent_phone", ""),
+                        item.get("emergency_contact", ""),
+                        item.get("college_name", ""),
+                        item.get("academic_year", ""),
+                        item.get("permanent_address", ""),
+                        today,
+                        float(item.get("security_deposit", 0)),
+                        float(item.get("previous_balance", 0)),
+                        now,
+                    ),
+                )
+                sid = cur.lastrowid
+                conn.execute("UPDATE students SET student_code = ? WHERE id = ?", (f"STU-{sid:04d}", sid))
+                imported += 1
+
+            conn.execute(
+                "INSERT INTO import_batches (hostel_id, file_name, total_rows, imported_count, failed_count, skipped_count, created_at) VALUES (1, ?, ?, ?, 0, 0, ?)",
+                (file_name, len(valid_rows), imported, now),
+            )
+            self._log_activity(conn, "owner", "Owner", "Bulk Student Import", f"Imported {imported} student(s) from {file_name}")
+
+        self.sync_excel()
+        res = self.get_dashboard()
+        res["action_message"] = f"Successfully imported {imported} student(s) and updated Excel."
+        return res
+
+    def add_expense(self, category: str, amount: float, description: str = "", expense_date: str = "") -> dict[str, Any]:
+        cat = (category or "Other").strip()
+        amt = float(amount)
+        if amt <= 0:
+            raise ValueError("Expense amount must be greater than zero.")
+        edate = (expense_date or _today_iso()).strip()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO expenses (hostel_id, category, amount, description, expense_date, created_at) VALUES (1, ?, ?, ?, ?, ?)",
+                (cat, amt, description.strip(), edate, _now_iso()),
+            )
+            self._log_activity(conn, "owner", "Owner", "Expense Recorded", f"{cat}: INR {amt:.2f} ({description.strip()})")
+        res = self.get_dashboard()
+        res["action_message"] = f"Recorded {cat} expense of INR {amt:.2f}."
+        return res
+
+    def submit_leave(self, student_id: int, reason: str, from_date: str, expected_return_date: str) -> dict[str, Any]:
+        if not (reason or "").strip():
+            raise ValueError("Leave reason is required.")
+        with self._connect() as conn:
+            st = conn.execute(
+                "SELECT s.full_name, COALESCE(r.room_number, '-') AS room_number FROM students s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?",
+                (student_id,),
+            ).fetchone()
+            if not st:
+                raise ValueError("Student not found.")
+            conn.execute(
+                "INSERT INTO leave_requests (student_id, student_name, room_number, reason, from_date, expected_return_date, status, parent_notified, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', 1, ?)",
+                (student_id, st["full_name"], st["room_number"], reason.strip(), from_date or _today_iso(), expected_return_date or _today_iso(), _now_iso()),
+            )
+            self._log_activity(conn, "student", st["full_name"], "Leave Applied", f"From {from_date} to {expected_return_date}: {reason.strip()}", student_id=student_id, student_name=st["full_name"])
+        res = self.get_student_portal(student_id)
+        res["action_message"] = "Leave application submitted to Owner."
+        return res
+
+    def decide_leave(self, leave_id: int, approved: bool) -> dict[str, Any]:
+        status = "approved" if approved else "rejected"
+        with self._connect() as conn:
+            lv = conn.execute("SELECT * FROM leave_requests WHERE id = ?", (leave_id,)).fetchone()
+            if not lv:
+                raise ValueError("Leave request not found.")
+            conn.execute("UPDATE leave_requests SET status = ? WHERE id = ?", (status, leave_id))
+            self._log_activity(conn, "owner", "Owner", f"Leave {status.title()}", f"{lv['student_name']} leave {status}", student_id=lv["student_id"], student_name=lv["student_name"])
+        res = self.get_dashboard()
+        res["action_message"] = f"Leave request for {lv['student_name']} {status}."
+        return res
+
+    def submit_complaint(self, student_id: int, category: str, description: str) -> dict[str, Any]:
+        if not (description or "").strip():
+            raise ValueError("Complaint description is required.")
+        with self._connect() as conn:
+            st = conn.execute(
+                "SELECT s.full_name, COALESCE(r.room_number, '-') AS room_number FROM students s LEFT JOIN rooms r ON r.id = s.room_id WHERE s.id = ?",
+                (student_id,),
+            ).fetchone()
+            if not st:
+                raise ValueError("Student not found.")
+            conn.execute(
+                "INSERT INTO complaints (student_id, student_name, room_number, category, description, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+                (student_id, st["full_name"], st["room_number"], (category or "Other").strip(), description.strip(), _now_iso()),
+            )
+            self._log_activity(conn, "student", st["full_name"], "Complaint Submitted", f"[{category}] {description.strip()}", student_id=student_id, student_name=st["full_name"])
+        res = self.get_student_portal(student_id)
+        res["action_message"] = "Complaint submitted to Hostel Owner."
+        return res
+
+    def update_complaint(self, complaint_id: int, status: str, assigned_staff: str = "", resolution_note: str = "") -> dict[str, Any]:
+        with self._connect() as conn:
+            c = conn.execute("SELECT * FROM complaints WHERE id = ?", (complaint_id,)).fetchone()
+            if not c:
+                raise ValueError("Complaint not found.")
+            conn.execute(
+                "UPDATE complaints SET status = ?, assigned_staff = ?, resolution_note = ? WHERE id = ?",
+                (status, assigned_staff.strip(), resolution_note.strip(), complaint_id),
+            )
+            self._log_activity(conn, "owner", "Owner", f"Complaint {status.title()}", f"#{complaint_id} ({c['category']}) -> {status}", student_id=c["student_id"], student_name=c["student_name"])
+        res = self.get_dashboard()
+        res["action_message"] = f"Complaint #{complaint_id} updated to {status}."
+        return res
+
+    def add_visitor(self, visitor_name: str, visitor_phone: str, student_id: int, purpose: str = "") -> dict[str, Any]:
+        if not (visitor_name or "").strip():
+            raise ValueError("Visitor name is required.")
+        with self._connect() as conn:
+            st = conn.execute("SELECT full_name FROM students WHERE id = ?", (int(student_id),)).fetchone()
+            if not st:
+                raise ValueError("Student not found.")
+            now = _now_iso()
+            conn.execute(
+                "INSERT INTO visitors (visitor_name, visitor_phone, student_id, student_name, purpose, entry_time, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'approved', ?)",
+                (visitor_name.strip(), visitor_phone.strip(), int(student_id), st["full_name"], purpose.strip(), now, now),
+            )
+            self._log_activity(conn, "owner", "Owner", "Visitor Entry", f"{visitor_name.strip()} visiting {st['full_name']}", student_id=int(student_id), student_name=st["full_name"])
+        res = self.get_dashboard()
+        res["action_message"] = f"Visitor {visitor_name.strip()} logged."
+        return res
+
+    def mark_visitor_exit(self, visitor_id: int) -> dict[str, Any]:
+        with self._connect() as conn:
+            v = conn.execute("SELECT * FROM visitors WHERE id = ?", (visitor_id,)).fetchone()
+            if not v:
+                raise ValueError("Visitor record not found.")
+            conn.execute("UPDATE visitors SET exit_time = ?, status = 'exited' WHERE id = ?", (_now_iso(), visitor_id))
+        res = self.get_dashboard()
+        res["action_message"] = f"Visitor {v['visitor_name']} marked exited."
+        return res
+
+    def update_mess_menu(self, day_of_week: str, breakfast: str, lunch: str, dinner: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE mess_menus SET breakfast = ?, lunch = ?, dinner = ? WHERE day_of_week = ?",
+                (breakfast.strip(), lunch.strip(), dinner.strip(), day_of_week.strip()),
+            )
+        res = self.get_dashboard()
+        res["action_message"] = f"Updated {day_of_week} mess menu."
+        return res
+
+    def update_subscription(self, plan: str, billing_cycle: str = "monthly") -> dict[str, Any]:
+        prices = {"Free": 0.0, "Basic": 499.0, "Premium": 1499.0}
+        if plan not in prices:
+            raise ValueError("Plan must be Free, Basic, or Premium.")
+        amt = prices[plan] * (10 if billing_cycle == "annual" else 1)
+        exp = _add_one_month(_today_iso())
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO subscriptions (hostel_id, plan, billing_cycle, amount, status, expires_at, created_at) VALUES (1, ?, ?, ?, 'active', ?, ?)",
+                (plan, billing_cycle, amt, exp, _now_iso()),
+            )
+            self._log_activity(conn, "owner", "Owner", "Subscription Updated", f"Switched to {plan} ({billing_cycle}, INR {amt:.2f})")
+        res = self.get_dashboard()
+        res["action_message"] = f"Subscription updated to {plan} ({billing_cycle})."
+        return res
+
+    def get_receipt_html(self, tx_id: int) -> str:
+        """Generate a clean printable/PDF-ready HTML receipt for a confirmed transaction."""
+        with self._connect() as conn:
+            tx = conn.execute("SELECT * FROM transactions WHERE id = ?", (tx_id,)).fetchone()
+            if not tx:
+                raise ValueError("Transaction not found.")
+            settings = conn.execute("SELECT hostel_name, hostel_code, owner_name, owner_phone FROM owner_settings WHERE id = 1").fetchone()
+            st = conn.execute("SELECT student_code, previous_balance FROM students WHERE id = ?", (tx["student_id"],)).fetchone()
+        prev_bal = float(st["previous_balance"]) if st else 0.0
+        rem_bal = max(0.0, prev_bal - float(tx["amount"])) if tx["status"] == "confirmed" else float(tx["amount"])
+        return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Receipt #{tx['id']}</title>
+<style>body{{font-family:Segoe UI,sans-serif;max-width:640px;margin:2rem auto;padding:1.5rem;border:1px solid #cbd5e1;border-radius:12px}}
+h1{{margin:0 0 .25rem;font-size:1.35rem}}table{{width:100%;border-collapse:collapse;margin-top:1rem}}
+td{{padding:.5rem;border-bottom:1px solid #e2e8f0}}td:first-child{{color:#475569;width:45%}}</style></head>
+<body><h1>{settings['hostel_name']} ({settings['hostel_code']})</h1>
+<p>Official Payment Receipt &mdash; Transaction #{tx['id']}</p>
+<table>
+<tr><td>Student Name</td><td><strong>{tx['student_name']}</strong> ({st['student_code'] if st else ''})</td></tr>
+<tr><td>Room &amp; Bed</td><td>Room {tx['room_number']} ({tx['bed_label']})</td></tr>
+<tr><td>Reference ID</td><td><code>{tx['reference_id']}</code></td></tr>
+<tr><td>Payment Date</td><td>{tx['confirmed_at'] or tx['submitted_at']}</td></tr>
+<tr><td>Payment Method</td><td>{tx['payment_method']}</td></tr>
+<tr><td>Amount Paid</td><td><strong>INR {tx['amount']:.2f}</strong></td></tr>
+<tr><td>Previous Balance</td><td>INR {prev_bal:.2f}</td></tr>
+<tr><td>Remaining Balance</td><td>INR {rem_bal:.2f}</td></tr>
+<tr><td>Next Due Date</td><td>{tx['next_due_date'] or '-'}</td></tr>
+</table>
+<p style="margin-top:1.25rem;font-size:.85rem;color:#475569">Owner: {settings['owner_name']} ({settings['owner_phone']}) &bull; <button onclick="window.print()">Print / Save PDF</button></p>
+</body></html>"""
+
     def get_dashboard(self) -> dict[str, Any]:
         """Return complete dashboard state: KPIs, rooms with bed slots, students, owner settings, reminders."""
         with self._connect() as conn:
@@ -1521,6 +2061,13 @@ class HostelService:
                     "SELECT * FROM mail_outbox ORDER BY id DESC LIMIT 100"
                 ).fetchall()
             ]
+            expenses_raw = [dict(e) for e in conn.execute("SELECT * FROM expenses ORDER BY id DESC LIMIT 100").fetchall()]
+            leaves_raw = [dict(l) for l in conn.execute("SELECT * FROM leave_requests ORDER BY id DESC LIMIT 100").fetchall()]
+            complaints_raw = [dict(c) for c in conn.execute("SELECT * FROM complaints ORDER BY id DESC LIMIT 100").fetchall()]
+            visitors_raw = [dict(v) for v in conn.execute("SELECT * FROM visitors ORDER BY id DESC LIMIT 100").fetchall()]
+            mess_menus_raw = [dict(m) for m in conn.execute("SELECT * FROM mess_menus ORDER BY id").fetchall()]
+            sub_row = conn.execute("SELECT * FROM subscriptions ORDER BY id DESC LIMIT 1").fetchone()
+            subscription = dict(sub_row) if sub_row else {"plan": "Free", "billing_cycle": "monthly", "amount": 0.0, "status": "active"}
 
         # Build room occupancy view with per-bed slot breakdown
         students_by_room: dict[int, list[dict[str, Any]]] = {}
@@ -1578,6 +2125,9 @@ class HostelService:
         pending_login_count = sum(1 for lr in login_requests_raw if lr["status"] == "pending")
         pending_tx_count = sum(1 for tx in transactions_raw if tx["status"] == "awaiting_confirmation")
 
+        total_expenses = round(sum(float(e["amount"]) for e in expenses_raw), 2)
+        paid_amt = round(sum(s["fee_amount"] for s in paid_students), 2)
+
         summary = {
             "total_rooms": len(rooms),
             "total_beds": total_beds,
@@ -1589,8 +2139,10 @@ class HostelService:
             "not_in_hostel_count": not_in_hostel_count,
             "paid_count": len(paid_students),
             "pending_count": len(pending_students),
-            "paid_amount": round(sum(s["fee_amount"] for s in paid_students), 2),
+            "paid_amount": paid_amt,
             "pending_amount": round(sum(s["fee_amount"] for s in pending_students), 2),
+            "total_expenses": total_expenses,
+            "net_income": round(paid_amt - total_expenses, 2),
             "reminders_sent_count": len(reminders_raw),
             "pending_login_count": pending_login_count,
             "pending_tx_count": pending_tx_count,
@@ -1607,6 +2159,12 @@ class HostelService:
             "activity_logs": activity_logs_raw,
             "transactions": transactions_raw,
             "mail_outbox": mail_outbox_raw,
+            "expenses": expenses_raw,
+            "leave_requests": leaves_raw,
+            "complaints": complaints_raw,
+            "visitors": visitors_raw,
+            "mess_menus": mess_menus_raw,
+            "subscription": subscription,
             "owner_settings": settings,
         }
 
